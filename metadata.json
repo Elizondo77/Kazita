@@ -1,0 +1,6 @@
+{
+  "name": "ComercioPOS — Firebase Sales & Inventory",
+  "description": "Sistema de gestión de ventas, productos, vendedores y comisiones con Google Sign-In, Cloud Firestore y Security Rules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

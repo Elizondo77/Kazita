@@ -1,0 +1,539 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global RBAC & Validation Helpers
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Hardcoded Super Usuarios (owners of the app)
+    function isSuperUsuario() {
+      return isVerifiedUser() &&
+        request.auth.token.email in ['leonelizondo16@gmail.com', 'elizondoleon7@gmail.com'];
+    }
+
+    function hasUsuarioDoc() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/usuarios/$(request.auth.uid));
+    }
+
+    function getUsuarioData() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function isActiveUsuario() {
+      return isSuperUsuario() || (hasUsuarioDoc() && getUsuarioData().activo == true);
+    }
+
+    function isAdmin() {
+      return isSuperUsuario() || (
+        hasUsuarioDoc() &&
+        getUsuarioData().activo == true &&
+        getUsuarioData().rol in ['admin', 'super_usuario']
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // =========================================================================
+    // Validation Blueprints
+    // =========================================================================
+    function isValidUsuario(data, usuarioId) {
+      return data.keys().hasAll(['uid', 'email', 'nombre', 'rol', 'activo', 'fechaCreacion', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'nombre', 'rol', 'activo', 'photoURL',
+          'whatsapp', 'catalogoSlug', 'fechaCreacion', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == usuarioId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
+        data.rol in ['super_usuario', 'admin', 'vendedor'] &&
+        data.activo is bool &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 20 && data.whatsapp.matches('^[0-9]{0,20}$'))) &&
+        (!('catalogoSlug' in data) || (data.catalogoSlug is string && data.catalogoSlug.size() <= 64 && data.catalogoSlug.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        data.fechaCreacion is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProducto(data, productoId) {
+      return data.keys().hasAll([
+          'id', 'nombre', 'fotos', 'colores', 'descripcion',
+          'precioVenta', 'costoCompra', 'stock', 'categoria',
+          'activo', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nombre', 'fotos', 'colores', 'descripcion',
+          'precioVenta', 'costoCompra', 'stock', 'categoria',
+          'activo', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == productoId &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
+        data.fotos is list && data.fotos.size() <= 10 &&
+        (data.fotos.size() == 0 || (data.fotos[0] is string && data.fotos[0].size() >= 1 && data.fotos[0].size() <= 1000)) &&
+        data.colores is list && data.colores.size() <= 20 &&
+        (data.colores.size() == 0 || (data.colores[0] is string && data.colores[0].size() >= 1 && data.colores[0].size() <= 50)) &&
+        data.descripcion is string && data.descripcion.size() <= 2000 &&
+        data.precioVenta is number && data.precioVenta >= 0 &&
+        data.costoCompra is number && data.costoCompra >= 0 &&
+        data.stock is int && data.stock >= 0 &&
+        data.categoria is string && data.categoria.size() >= 1 && data.categoria.size() <= 80 &&
+        data.activo is bool &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVendedor(data, vendedorId) {
+      return data.keys().hasAll([
+          'id', 'nombre', 'email', 'comisionFija', 'activo', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nombre', 'email', 'whatsapp', 'comisionFija', 'activo', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == vendedorId &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 20 && data.whatsapp.matches('^[0-9]{0,20}$'))) &&
+        data.comisionFija is number && data.comisionFija >= 0 &&
+        data.activo is bool &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVentaItem(item) {
+      return item is map &&
+        item.keys().hasAll([
+          'productoId', 'nombre', 'cantidad', 'precioUnitario', 'costoUnitario', 'comision', 'gananciaNeta'
+        ]) &&
+        item.keys().hasOnly([
+          'productoId', 'nombre', 'cantidad', 'precioUnitario', 'costoUnitario', 'comision', 'gananciaNeta'
+        ]) &&
+        isValidId(item.productoId) &&
+        item.nombre is string && item.nombre.size() >= 1 && item.nombre.size() <= 120 &&
+        item.cantidad is int && item.cantidad >= 1 &&
+        item.precioUnitario is number && item.precioUnitario >= 0 &&
+        item.costoUnitario is number && item.costoUnitario >= 0 &&
+        item.comision is number && item.comision >= 0 &&
+        item.gananciaNeta is number;
+    }
+
+    function isValidVenta(data, ventaId) {
+      return data.keys().hasAll([
+          'id', 'vendedorId', 'items', 'totalVenta', 'totalComision',
+          'totalGananciaNeta', 'fecha', 'estado', 'anulada', 'ownerId'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'vendedorId', 'items', 'totalVenta', 'totalComision',
+          'totalGananciaNeta', 'fecha', 'estado', 'anulada', 'fechaAnulacion', 'ownerId'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == ventaId &&
+        isValidId(data.vendedorId) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+        isValidVentaItem(data.items[0]) &&
+        data.totalVenta is number && data.totalVenta >= 0 &&
+        data.totalComision is number && data.totalComision >= 0 &&
+        data.totalGananciaNeta is number &&
+        data.fecha is timestamp &&
+        data.estado in ['completada', 'anulada'] &&
+        data.anulada is bool &&
+        ((data.estado == 'completada' && data.anulada == false && !('fechaAnulacion' in data)) ||
+         (data.estado == 'anulada' && data.anulada == true && (!('fechaAnulacion' in data) || data.fechaAnulacion is timestamp))) &&
+        isValidId(data.ownerId);
+    }
+
+    function isValidConfiguracionPin(data, configId) {
+      return configId == 'admin_pin' &&
+        data.keys().hasAll(['id', 'salt', 'pinHash', 'iterations', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'salt', 'pinHash', 'iterations', 'updatedBy', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == configId &&
+        data.salt is string && data.salt.size() >= 16 && data.salt.size() <= 128 &&
+        data.pinHash is string && data.pinHash.size() >= 32 && data.pinHash.size() <= 256 &&
+        data.iterations is int && data.iterations >= 10000 && data.iterations <= 500000 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogoPublico(data, productoId) {
+      return data.keys().hasAll([
+          'id', 'nombre', 'fotos', 'colores', 'descripcion',
+          'precioVenta', 'categoria', 'activo', 'disponible', 'pocoStock', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nombre', 'fotos', 'colores', 'descripcion',
+          'precioVenta', 'categoria', 'activo', 'disponible', 'pocoStock', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == productoId &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
+        data.fotos is list && data.fotos.size() <= 10 &&
+        (data.fotos.size() == 0 || (data.fotos[0] is string && data.fotos[0].size() >= 1 && data.fotos[0].size() <= 1000)) &&
+        data.colores is list && data.colores.size() <= 20 &&
+        (data.colores.size() == 0 || (data.colores[0] is string && data.colores[0].size() >= 1 && data.colores[0].size() <= 50)) &&
+        data.descripcion is string && data.descripcion.size() <= 2000 &&
+        data.precioVenta is number && data.precioVenta >= 0 &&
+        data.categoria is string && data.categoria.size() >= 1 && data.categoria.size() <= 80 &&
+        data.activo is bool &&
+        data.disponible is bool &&
+        data.pocoStock is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTiendaPublica(data, tiendaId) {
+      return tiendaId is string && tiendaId.size() >= 1 && tiendaId.size() <= 64 &&
+        tiendaId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.keys().hasAll([
+          'id', 'nombreTienda', 'vendedorNombre', 'whatsapp',
+          'mensajeBienvenida', 'activo', 'ownerId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nombreTienda', 'vendedorNombre', 'whatsapp',
+          'mensajeBienvenida', 'activo', 'ownerId', 'updatedAt'
+        ]) &&
+        data.id == tiendaId &&
+        data.nombreTienda is string && data.nombreTienda.size() >= 1 && data.nombreTienda.size() <= 120 &&
+        data.vendedorNombre is string && data.vendedorNombre.size() >= 1 && data.vendedorNombre.size() <= 120 &&
+        data.whatsapp is string && data.whatsapp.size() >= 7 && data.whatsapp.size() <= 18 &&
+        data.whatsapp.matches('^[0-9]{7,18}$') &&
+        data.mensajeBienvenida is string && data.mensajeBienvenida.size() <= 240 &&
+        data.activo is bool &&
+        isValidId(data.ownerId) &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // /usuarios/{usuarioId}
+    // =========================================================================
+    match /usuarios/{usuarioId} {
+      // Only Super Usuarios can view all users; users can read their own profile
+      allow get: if isSignedIn() && isValidId(usuarioId) && (
+        request.auth.uid == usuarioId || isSuperUsuario()
+      );
+      allow list: if isSignedIn() && (
+        isSuperUsuario() || resource.data.uid == request.auth.uid
+      );
+
+      // On first Google Sign-In:
+      // - Super Usuarios emails get rol == 'super_usuario'
+      // - All other emails MUST start as rol == 'vendedor' and activo == true
+      allow create: if isVerifiedUser() &&
+        isValidId(usuarioId) &&
+        isValidUsuario(incoming(), usuarioId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().fechaCreacion == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isSuperUsuario() && incoming().rol == 'super_usuario' && incoming().activo == true) ||
+          (!isSuperUsuario() && incoming().rol == 'vendedor' && incoming().activo == true)
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(usuarioId) &&
+        isValidUsuario(incoming(), usuarioId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().fechaCreacion == existing().fechaCreacion &&
+        incoming().updatedAt == request.time && (
+          // Action: Super Usuario manages role ('admin' <-> 'vendedor') and active status
+          (
+            isSuperUsuario() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rol', 'activo', 'nombre', 'photoURL', 'whatsapp', 'catalogoSlug', 'updatedAt'
+            ]) &&
+            (
+              // The two owner accounts cannot lose super_usuario role
+              (existing().email in ['leonelizondo16@gmail.com', 'elizondoleon7@gmail.com'] && incoming().rol == 'super_usuario') ||
+              (!(existing().email in ['leonelizondo16@gmail.com', 'elizondoleon7@gmail.com']) && incoming().rol in ['admin', 'vendedor'])
+            )
+          ) ||
+          // Action: Own profile metadata sync and WhatsApp/slug settings (cannot escalate rol or activo)
+          (
+            request.auth.uid == usuarioId &&
+            incoming().rol == existing().rol &&
+            incoming().activo == existing().activo &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nombre', 'photoURL', 'whatsapp', 'catalogoSlug', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSuperUsuario() &&
+        isValidId(usuarioId) &&
+        !(existing().email in ['leonelizondo16@gmail.com', 'elizondoleon7@gmail.com']);
+    }
+
+    // =========================================================================
+    // /productos/{productoId}
+    // =========================================================================
+    match /productos/{productoId} {
+      // Admins and Super Usuarios can read any product; Vendedores can read active catalog products
+      allow get: if isSignedIn() && isValidId(productoId) && (
+        isSuperUsuario() ||
+        existing().ownerId == request.auth.uid ||
+        (isActiveUsuario() && existing().activo == true) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.ownerId == request.auth.uid ||
+        resource.data.activo == true
+      );
+
+      // Only Admins and Super Usuarios can create or delete products
+      allow create: if isVerifiedUser() &&
+        isValidId(productoId) &&
+        isValidProducto(incoming(), productoId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(productoId) &&
+        isValidProducto(incoming(), productoId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action: Admin / Super Usuario full product update
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nombre', 'fotos', 'colores', 'descripcion', 'precioVenta',
+              'costoCompra', 'stock', 'categoria', 'activo', 'updatedAt'
+            ])
+          ) ||
+          // Action: Active Vendedor decrements stock during sale checkout
+          (
+            isActiveUsuario() &&
+            existing().activo == true &&
+            incoming().stock < existing().stock &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(productoId) && isAdmin();
+    }
+
+    // =========================================================================
+    // /vendedores/{vendedorId}
+    // =========================================================================
+    match /vendedores/{vendedorId} {
+      // Admins & Super Usuarios can read all vendedores; a vendedor can read their own matching email record
+      allow get: if isSignedIn() && isValidId(vendedorId) && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid ||
+        (isVerifiedUser() && existing().email == request.auth.token.email)
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.ownerId == request.auth.uid ||
+        (isVerifiedUser() && resource.data.email == request.auth.token.email)
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(vendedorId) &&
+        isValidVendedor(incoming(), vendedorId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(vendedorId) &&
+        isValidVendedor(incoming(), vendedorId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nombre', 'email', 'whatsapp', 'comisionFija', 'activo', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser() && isValidId(vendedorId) && isAdmin();
+    }
+
+    // =========================================================================
+    // /ventas/{ventaId}
+    // =========================================================================
+    match /ventas/{ventaId} {
+      // Admins & Super Usuarios can read all ventas; Vendedores only read their own sales
+      allow get: if isSignedIn() && isValidId(ventaId) && (
+        isAdmin() ||
+        existing().ownerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.ownerId == request.auth.uid
+      );
+
+      // Any active verified user (Super Usuario, Admin, or Vendedor) can create a sale for themselves
+      allow create: if isVerifiedUser() &&
+        isValidId(ventaId) &&
+        isValidVenta(incoming(), ventaId) &&
+        isActiveUsuario() &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().estado == 'completada' &&
+        incoming().anulada == false &&
+        incoming().fecha == request.time &&
+        (
+          exists(/databases/$(database)/documents/vendedores/$(incoming().vendedorId)) ||
+          (
+            incoming().vendedorId == request.auth.uid &&
+            exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+          )
+        );
+
+      // ONLY Admins and Super Usuarios can anular a venta (Vendedores cannot anular)
+      allow update: if isVerifiedUser() &&
+        isValidId(ventaId) &&
+        isValidVenta(incoming(), ventaId) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().vendedorId == existing().vendedorId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().fecha == existing().fecha &&
+        existing().estado == 'completada' &&
+        existing().anulada == false &&
+        incoming().estado == 'anulada' &&
+        incoming().anulada == true &&
+        incoming().fechaAnulacion == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'anulada', 'fechaAnulacion']);
+
+      allow delete: if isSuperUsuario() && isValidId(ventaId);
+    }
+
+    // =========================================================================
+    // /configuracion/{configId} (PIN de Administrador)
+    // =========================================================================
+    match /configuracion/{configId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(configId) &&
+        configId == 'admin_pin' &&
+        isAdmin();
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(configId) &&
+        isValidConfiguracionPin(incoming(), configId) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(configId) &&
+        isValidConfiguracionPin(incoming(), configId) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'salt', 'pinHash', 'iterations', 'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // /catalogo_publico/{productoId} (Proyección pública sin PII ni costos)
+    // =========================================================================
+    match /catalogo_publico/{productoId} {
+      allow get: if isValidId(productoId) && (
+        existing().activo == true ||
+        isAdmin()
+      );
+      allow list: if resource.data.activo == true || isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(productoId) &&
+        isValidCatalogoPublico(incoming(), productoId) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(productoId) &&
+        isValidCatalogoPublico(incoming(), productoId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isActiveUsuario() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['disponible', 'pocoStock', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(productoId) && isAdmin();
+    }
+
+    // =========================================================================
+    // /tiendas_publicas/{tiendaId} (Links compartibles y WhatsApp de vendedores)
+    // =========================================================================
+    match /tiendas_publicas/{tiendaId} {
+      // Unauthenticated customers can only get the exact slug they opened
+      allow get: if isValidId(tiendaId) && (
+        existing().activo == true ||
+        isAdmin() ||
+        (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+      // Never expose a public directory of all sellers
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.ownerId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(tiendaId) &&
+        isValidTiendaPublica(incoming(), tiendaId) &&
+        isActiveUsuario() &&
+        (incoming().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(tiendaId) &&
+        isValidTiendaPublica(incoming(), tiendaId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isActiveUsuario() &&
+            existing().ownerId == request.auth.uid &&
+            incoming().ownerId == existing().ownerId
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(tiendaId) &&
+        (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+  }
+}

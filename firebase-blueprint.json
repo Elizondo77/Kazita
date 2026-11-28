@@ -1,0 +1,641 @@
+{
+  "entities": {
+    "Usuario": {
+      "title": "Usuario",
+      "description": "Usuario autenticado con Google Sign-In y control de rol (super_usuario, admin, vendedor).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID del usuario."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Correo electrónico verificado de Google."
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre completo del usuario."
+        },
+        "rol": {
+          "type": "string",
+          "enum": ["super_usuario", "admin", "vendedor"],
+          "description": "Rol asignado en la plataforma."
+        },
+        "activo": {
+          "type": "boolean",
+          "description": "Indica si la cuenta del usuario está activa."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "URL opcional del avatar de Google."
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{0,20}$",
+          "description": "Número de WhatsApp opcional del usuario/vendedor con código de país (solo dígitos)."
+        },
+        "catalogoSlug": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "Slug público para el link compartible del catálogo del vendedor."
+        },
+        "fechaCreacion": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación del usuario."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de última actualización."
+        }
+      },
+      "required": ["uid", "email", "nombre", "rol", "activo", "fechaCreacion", "updatedAt"]
+    },
+    "Producto": {
+      "title": "Producto",
+      "description": "Artículo de inventario disponible para la venta con control de stock, costo y precios.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador único del producto."
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre comercial del producto."
+        },
+        "fotos": {
+          "type": "array",
+          "description": "Lista de URLs de fotografías del producto (máximo 10)."
+        },
+        "colores": {
+          "type": "array",
+          "description": "Lista de variantes de color disponibles (máximo 20)."
+        },
+        "descripcion": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Descripción detallada del producto."
+        },
+        "precioVenta": {
+          "type": "number",
+          "description": "Precio unitario de venta al público."
+        },
+        "costoCompra": {
+          "type": "number",
+          "description": "Costo unitario de adquisición."
+        },
+        "gananciaVendedorFija": {
+          "type": "number",
+          "description": "Ganancia fija por unidad asignada al vendedor ($)."
+        },
+        "stock": {
+          "type": "integer",
+          "description": "Existencias disponibles en inventario."
+        },
+        "stockMinimo": {
+          "type": "integer",
+          "description": "Stock mínimo para disparar alerta visual de reposición."
+        },
+        "categoria": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Categoría comercial del producto."
+        },
+        "activo": {
+          "type": "boolean",
+          "description": "Indica si el producto está activo para la venta."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del administrador o super usuario que registró el producto."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de creación en servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de última modificación en servidor."
+        }
+      },
+      "required": [
+        "id",
+        "nombre",
+        "fotos",
+        "colores",
+        "descripcion",
+        "precioVenta",
+        "costoCompra",
+        "gananciaVendedorFija",
+        "stock",
+        "stockMinimo",
+        "categoria",
+        "activo",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Vendedor": {
+      "title": "Vendedor",
+      "description": "Agente o asesor comercial con comisión fija.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador único del vendedor."
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre completo del vendedor."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Correo electrónico del vendedor."
+        },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{0,20}$",
+          "description": "Número de WhatsApp del vendedor con código de país (solo dígitos)."
+        },
+        "comisionFija": {
+          "type": "number",
+          "description": "Comisión fija (Double) asignada al vendedor."
+        },
+        "activo": {
+          "type": "boolean",
+          "description": "Estado operativo del vendedor."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del administrador o super usuario que registró al vendedor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de creación en servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de última modificación en servidor."
+        }
+      },
+      "required": ["id", "nombre", "email", "comisionFija", "activo", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Venta": {
+      "title": "Venta",
+      "description": "Registro transaccional de venta con desglose de ítems, comisiones y ganancia neta.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador único de la venta."
+        },
+        "vendedorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referencia al ID del vendedor o usuario vendedor."
+        },
+        "items": {
+          "type": "array",
+          "description": "Lista de ítems vendidos (productoId, nombre, cantidad, precioUnitario, costoUnitario, comision, gananciaNeta)."
+        },
+        "totalVenta": {
+          "type": "number",
+          "description": "Monto total de la venta."
+        },
+        "totalComision": {
+          "type": "number",
+          "description": "Suma total de comisiones generadas."
+        },
+        "totalGananciaNeta": {
+          "type": "number",
+          "description": "Utilidad neta total después de costos y comisiones."
+        },
+        "fecha": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha y hora de registro de la venta."
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["completada", "anulada"],
+          "description": "Estado actual de la venta."
+        },
+        "anulada": {
+          "type": "boolean",
+          "description": "Indicador booleano de anulación."
+        },
+        "fechaAnulacion": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha y hora de anulación de la venta cuando estado es anulada."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del usuario autenticado que registró la venta."
+        }
+      },
+      "required": [
+        "id",
+        "vendedorId",
+        "items",
+        "totalVenta",
+        "totalComision",
+        "totalGananciaNeta",
+        "fecha",
+        "estado",
+        "anulada",
+        "ownerId"
+      ]
+    },
+    "ConfiguracionPin": {
+      "title": "ConfiguracionPin",
+      "description": "Hash PBKDF2 y sal del PIN de administrador (nunca en texto plano).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador fijo del documento (admin_pin)."
+        },
+        "salt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128,
+          "description": "Sal aleatoria hexadecimal para derivación PBKDF2."
+        },
+        "pinHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 256,
+          "description": "Hash criptográfico PBKDF2-SHA256 del PIN."
+        },
+        "iterations": {
+          "type": "integer",
+          "description": "Iteraciones PBKDF2 aplicadas al PIN."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del administrador o super usuario que configuró o cambió el PIN."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de última actualización en servidor."
+        }
+      },
+      "required": ["id", "salt", "pinHash", "iterations", "updatedBy", "updatedAt"]
+    },
+    "CatalogoPublico": {
+      "title": "CatalogoPublico",
+      "description": "Proyección pública sin datos sensibles (sin costoCompra ni stock exacto ni PII) para clientes sin sesión.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador único del producto."
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre comercial visible en el catálogo público."
+        },
+        "fotos": {
+          "type": "array",
+          "description": "URLs públicas de fotografías del producto (máximo 10)."
+        },
+        "colores": {
+          "type": "array",
+          "description": "Variantes de color disponibles (máximo 20)."
+        },
+        "descripcion": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Descripción pública del producto."
+        },
+        "precioVenta": {
+          "type": "number",
+          "description": "Precio público de venta."
+        },
+        "categoria": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Categoría comercial del producto."
+        },
+        "activo": {
+          "type": "boolean",
+          "description": "Indica si el producto es visible en el catálogo público."
+        },
+        "disponible": {
+          "type": "boolean",
+          "description": "Indica si hay existencias disponibles (> 0)."
+        },
+        "pocoStock": {
+          "type": "boolean",
+          "description": "Indica si quedan pocas unidades (1 a 5)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de última sincronización en servidor."
+        }
+      },
+      "required": [
+        "id",
+        "nombre",
+        "fotos",
+        "colores",
+        "descripcion",
+        "precioVenta",
+        "categoria",
+        "activo",
+        "disponible",
+        "pocoStock",
+        "updatedAt"
+      ]
+    },
+    "TiendaPublica": {
+      "title": "TiendaPublica",
+      "description": "Configuración pública de enlace compartible y número de WhatsApp de un vendedor o tienda.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Slug público único de la tienda o vendedor."
+        },
+        "nombreTienda": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre comercial mostrado en el encabezado del catálogo público."
+        },
+        "vendedorNombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre del asesor o vendedor que atiende por WhatsApp."
+        },
+        "whatsapp": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 18,
+          "pattern": "^[0-9]{7,18}$",
+          "description": "Número de WhatsApp internacional en dígitos para enlace wa.me."
+        },
+        "mensajeBienvenida": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Subtítulo o mensaje de bienvenida para clientes."
+        },
+        "activo": {
+          "type": "boolean",
+          "description": "Indica si el enlace público está habilitado."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del usuario propietario de este enlace."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de última actualización en servidor."
+        }
+      },
+      "required": [
+        "id",
+        "nombreTienda",
+        "vendedorNombre",
+        "whatsapp",
+        "mensajeBienvenida",
+        "activo",
+        "ownerId",
+        "updatedAt"
+      ]
+    },
+    "Encargo": {
+      "title": "Encargo",
+      "description": "Pedido de producto sin stock o bajo pedido con gestión de seña ($) y aprobación entre vendedor y administrador.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identificador único del encargo."
+        },
+        "productoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Producto solicitado en el encargo."
+        },
+        "productoNombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre del producto al momento de encargar."
+        },
+        "cantidad": {
+          "type": "integer",
+          "description": "Cantidad solicitada."
+        },
+        "precioUnitario": {
+          "type": "number",
+          "description": "Precio unitario acordado ($)."
+        },
+        "totalEncargo": {
+          "type": "number",
+          "description": "Importe total del encargo ($)."
+        },
+        "montoSena": {
+          "type": "number",
+          "description": "Seña cobrada en caja ($)."
+        },
+        "clienteNombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre del cliente."
+        },
+        "clienteTelefono": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30,
+          "description": "Teléfono o WhatsApp del cliente."
+        },
+        "origen": {
+          "type": "string",
+          "enum": ["catalogo", "manual"],
+          "description": "Origen del encargo (catálogo público en vivo o carga manual en mostrador)."
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["pendiente_sena", "senado_consulta", "listo_entregar", "completado", "cancelado"],
+          "description": "Estado operativo del encargo."
+        },
+        "notaConsulta": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Notas de seguimiento y consulta entre vendedor y administrador."
+        },
+        "aprobadoAdmin": {
+          "type": "boolean",
+          "description": "Indica si el administrador aprobó el encargo."
+        },
+        "vendedorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID del vendedor asignado."
+        },
+        "vendedorNombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nombre del vendedor asignado."
+        },
+        "fechaCreacionMs": {
+          "type": "integer",
+          "description": "Timestamp en milisegundos de creación."
+        },
+        "fechaActualizacionMs": {
+          "type": "integer",
+          "description": "Timestamp en milisegundos de última actualización."
+        },
+        "ventaId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID de venta generada al completar la entrega."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID del usuario creador o catalogo_publico."
+        }
+      },
+      "required": [
+        "id",
+        "productoId",
+        "productoNombre",
+        "cantidad",
+        "precioUnitario",
+        "totalEncargo",
+        "montoSena",
+        "clienteNombre",
+        "clienteTelefono",
+        "origen",
+        "estado",
+        "notaConsulta",
+        "aprobadoAdmin",
+        "vendedorId",
+        "vendedorNombre",
+        "fechaCreacionMs",
+        "fechaActualizacionMs",
+        "ownerId"
+      ]
+    }
+  },
+  "firestore": {
+    "/usuarios/{usuarioId}": {
+      "schema": { "$ref": "#/entities/Usuario" },
+      "description": "Usuarios autenticados con Google Sign-In y su rol RBAC (super_usuario, admin, vendedor)."
+    },
+    "/productos/{productoId}": {
+      "schema": { "$ref": "#/entities/Producto" },
+      "description": "Catálogo de productos con precios, costos, ganancia fija vendedor, fotos, colores y stock."
+    },
+    "/vendedores/{vendedorId}": {
+      "schema": { "$ref": "#/entities/Vendedor" },
+      "description": "Directorio de vendedores y sus comisiones fijas."
+    },
+    "/ventas/{ventaId}": {
+      "schema": { "$ref": "#/entities/Venta" },
+      "description": "Historial de ventas con desglose de ítems, comisiones, ganancia neta y estado."
+    },
+    "/encargos/{encargoId}": {
+      "schema": { "$ref": "#/entities/Encargo" },
+      "description": "Bandeja de encargos y señas ($) con flujo de aprobación entre vendedor y administrador."
+    },
+    "/configuracion/{configId}": {
+      "schema": { "$ref": "#/entities/ConfiguracionPin" },
+      "description": "Configuración protegida del PIN de administrador (solo lectura/escritura por administradores)."
+    },
+    "/catalogo_publico/{productoId}": {
+      "schema": { "$ref": "#/entities/CatalogoPublico" },
+      "description": "Vista pública de productos activos sin costos ni stock numérico exacto."
+    },
+    "/tiendas_publicas/{tiendaId}": {
+      "schema": { "$ref": "#/entities/TiendaPublica" },
+      "description": "Configuración de catálogo público compartible y WhatsApp por vendedor."
+    }
+  }
+}
