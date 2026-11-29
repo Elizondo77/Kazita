@@ -2,6 +2,9 @@ name: Compilar y Publicar APK Android (Kazita)
 
 on:
   push:
+    branches:
+      - main
+      - master
     tags:
       - 'v*'
   workflow_dispatch:
@@ -11,12 +14,15 @@ permissions:
 
 jobs:
   build-android-apk:
-    name: Compilar APK de Kazita
+    name: Versionar, Compilar y Liberar APK de Kazita
+    if: "startsWith(github.ref, 'refs/tags/v') || !contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
 
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Configurar Node.js
         uses: actions/setup-node@v4
@@ -30,6 +36,27 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Preparar versión de compilación y autoincremento
+        id: version
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG_VER="${GITHUB_REF_NAME#v}"
+            node scripts/bump-version.mjs --set="$TAG_VER" > /dev/null
+            echo "app_version=$TAG_VER" >> "$GITHUB_OUTPUT"
+            echo "is_tag=true" >> "$GITHUB_OUTPUT"
+          else
+            NEW_VER=$(node scripts/bump-version.mjs)
+            echo "app_version=$NEW_VER" >> "$GITHUB_OUTPUT"
+            echo "is_tag=false" >> "$GITHUB_OUTPUT"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add package.json src/types.ts
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(release): v${NEW_VER} [skip ci]"
+              git push origin HEAD:"${GITHUB_REF_NAME}"
+            fi
+          fi
+
       - name: Instalar dependencias y compilar web Kazita
         run: |
           npm ci
@@ -41,9 +68,10 @@ jobs:
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+          node scripts/bump-version.mjs --sync-android
           npx cap sync android
 
-      - name: Configurar nombre e ícono adaptativo básico de Kazita
+      - name: Configurar ícono de Kazita en Android
         run: |
           if [ -f "public/kazita-icon.svg" ]; then
             mkdir -p android/app/src/main/res/drawable
@@ -57,6 +85,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           mkdir -p release-apk
           cd android
@@ -69,30 +98,52 @@ jobs:
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
             cp app/build/outputs/apk/release/app-release.apk ../release-apk/kazita-android.apk
+            cp app/build/outputs/apk/release/app-release.apk "../release-apk/kazita-v${APP_VERSION}.apk"
             rm -f app/release.keystore
             echo "apk_mode=release-firmado" >> "$GITHUB_OUTPUT"
           else
             ./gradlew assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../release-apk/kazita-android.apk
+            cp app/build/outputs/apk/debug/app-debug.apk "../release-apk/kazita-v${APP_VERSION}.apk"
             echo "apk_mode=debug-universal" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Subir APK como artefacto de GitHub Actions
         uses: actions/upload-artifact@v4
         with:
-          name: kazita-android-apk
-          path: release-apk/kazita-android.apk
+          name: kazita-android-apk-v${{ steps.version.outputs.app_version }}
+          path: release-apk/*.apk
           retention-days: 90
 
-      - name: Publicar APK en GitHub Releases (cuando se ejecuta con tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar Release con APK instalable en GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          files: release-apk/kazita-android.apk
-          name: Kazita Android ${{ github.ref_name }}
+          tag_name: v${{ steps.version.outputs.app_version }}
+          name: Kazita Android v${{ steps.version.outputs.app_version }}
+          make_latest: true
+          files: |
+            release-apk/kazita-android.apk
+            release-apk/kazita-v${{ steps.version.outputs.app_version }}.apk
           body: |
-            Instalador oficial de **Kazita** para Android (${{ steps.build_apk.outputs.apk_mode }}).
+            Instalador oficial de **Kazita v${{ steps.version.outputs.app_version }}** para Android (${{ steps.build_apk.outputs.apk_mode }}).
 
-            1. Descarga el archivo **kazita-android.apk**.
-            2. Ábrelo desde tu teléfono Android para instalarlo.
+            1. Descarga el archivo **kazita-android.apk** (o **kazita-v${{ steps.version.outputs.app_version }}.apk**).
+            2. Ábrelo desde tu teléfono Android para instalar o actualizar la app.
           generate_release_notes: true
+
+      - name: Incrementar versión siguiente en la rama principal tras liberar tag
+        if: steps.version.outputs.is_tag == 'true'
+        run: |
+          git checkout -- package.json src/types.ts
+          DEFAULT_BRANCH=$(git remote show origin | sed -n '/HEAD branch/s/.*: //p')
+          DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
+          git fetch origin "$DEFAULT_BRANCH"
+          git checkout -B "$DEFAULT_BRANCH" "origin/$DEFAULT_BRANCH"
+          NEXT_VER=$(node scripts/bump-version.mjs --from="${{ steps.version.outputs.app_version }}")
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add package.json src/types.ts
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(version): preparar v${NEXT_VER} [skip ci]"
+            git push origin "HEAD:${DEFAULT_BRANCH}"
+          fi
