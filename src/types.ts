@@ -6,7 +6,7 @@ export type UserRole = 'super_usuario' | 'admin' | 'vendedor';
 
 export type KazitaRole = 'admin' | 'vendedor';
 
-export type KazitaDemoRole = 'super_usuario' | 'admin' | 'vendedor';
+export type KazitaDemoRole = 'admin' | 'vendedor';
 
 export interface Usuario {
   uid: string;
@@ -80,6 +80,7 @@ export interface Producto {
   stockMinimo: number;
   categoria: string;
   activo: boolean;
+  permitirEncargoSinStock?: boolean;
   ownerId: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;

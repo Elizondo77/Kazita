@@ -24,6 +24,7 @@ import type {
   Venta,
 } from '../types';
 import { formatMoney } from '../utils/currency';
+import { KazitaBrandLogo } from './KazitaLogo';
 import { ProductThumb } from './ProductThumb';
 
 interface KazitaResumenViewProps {
@@ -116,16 +117,18 @@ export function KazitaResumenView({
       {/* Store Identity Banner in Deep Emerald (#064E3B) */}
       <section className="bg-[#064E3B] dark:bg-[#053D2E] text-white rounded-3xl p-5 sm:p-7 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <div className="text-xs font-medium text-emerald-200/90 flex items-center gap-2">
-              <span>Mi Resumen de Hoy</span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {isAdmin
-                  ? 'Vista Dueño / Administrador'
-                  : `Vendedor: ${activeVendedor?.nombre || 'Equipo'}`}
-              </span>
-            </div>
+          <div className="flex items-center gap-4 min-w-0">
+            <KazitaBrandLogo size="sm" className="hidden sm:inline-flex border-white/20 shadow-sm" />
+            <div className="space-y-1.5 min-w-0">
+              <div className="text-xs font-medium text-emerald-200/90 flex items-center gap-2">
+                <span>Mi Resumen de Hoy</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {isAdmin
+                    ? 'Vista Dueño / Administrador'
+                    : `Vendedor: ${activeVendedor?.nombre || 'Equipo'}`}
+                </span>
+              </div>
 
             {editingName ? (
               <form onSubmit={handleSaveName} className="flex flex-wrap items-center gap-2 pt-1">
@@ -176,6 +179,7 @@ export function KazitaResumenView({
                 )}
               </div>
             )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">

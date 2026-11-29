@@ -51,6 +51,7 @@ function createOwnCentralStarterSnapshot(storeName = 'Kazita Tienda Central'): K
     stockMinimo: 3,
     categoria: 'Equipamiento',
     activo: true,
+    permitirEncargoSinStock: true,
     ownerId: 'kazita_owner',
   };
   const prod2: Producto = {
@@ -67,6 +68,7 @@ function createOwnCentralStarterSnapshot(storeName = 'Kazita Tienda Central'): K
     stockMinimo: 4,
     categoria: 'Accesorios',
     activo: true,
+    permitirEncargoSinStock: true,
     ownerId: 'kazita_owner',
   };
   return {
@@ -194,6 +196,8 @@ function loadSnapshot(storeId: string, overrideStoreName?: string): KazitaStateS
       },
       productos: parsed.productos.map((p) => ({
         ...p,
+        activo: typeof p.activo === 'boolean' ? p.activo : true,
+        permitirEncargoSinStock: p.permitirEncargoSinStock !== false,
         gananciaVendedorFija:
           typeof p.gananciaVendedorFija === 'number' ? p.gananciaVendedorFija : 80,
         stockMinimo: typeof p.stockMinimo === 'number' ? p.stockMinimo : 5,
@@ -232,6 +236,7 @@ export interface SaveProductoPayload {
   fotos: string[];
   colores: string[];
   activo: boolean;
+  permitirEncargoSinStock?: boolean;
 }
 
 export function useKazitaStore(activeStoreId = 'neg_almacen_el_paso', overrideStoreName?: string) {
@@ -356,6 +361,7 @@ export function useKazitaStore(activeStoreId = 'neg_almacen_el_paso', overrideSt
       fotos: input.fotos.filter(Boolean),
       colores: input.colores.filter(Boolean),
       activo: input.activo,
+      permitirEncargoSinStock: input.permitirEncargoSinStock !== false,
       ownerId: 'kazita_owner',
     };
 

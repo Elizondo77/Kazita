@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kazita.app.model.*
 import com.kazita.app.theme.*
+import com.kazita.app.ui.components.KazitaBrandLogoImage
 
 @Composable
 fun KazitaResumenScreen(
@@ -53,7 +54,7 @@ fun KazitaResumenScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Store header card with editable name
+        // Store header card with editable name & Kazita brand badge
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -93,9 +94,10 @@ fun KazitaResumenScreen(
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        KazitaBrandLogoImage(width = 76.dp, height = 56.dp)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = config.nombreComercio,

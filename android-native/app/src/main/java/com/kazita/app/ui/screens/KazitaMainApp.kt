@@ -1,6 +1,8 @@
 package com.kazita.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -23,15 +25,67 @@ import com.kazita.app.viewmodel.KazitaViewModel
 @Composable
 fun KazitaMainApp(
     vm: KazitaViewModel,
-    state: KazitaUiState
+    state: KazitaUiState,
+    onGoogleSignInClick: (() -> Unit)? = null,
+    onSignOutClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val triggerSignIn = onGoogleSignInClick ?: { vm.signInWithGoogle(context) }
+    val triggerSignOut = onSignOutClick ?: { vm.signOut() }
+
+    if (!state.authReady || (state.firebaseUser != null && state.authBusy && state.liveUsuario == null)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(EmeraldDeep)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Card(
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                modifier = Modifier.fillMaxWidth(0.88f)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    KazitaBrandLogoImage(width = 160.dp, height = 114.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = EmeraldDeep,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Iniciando kazita",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = Color(0xFF0F172A)
+                        )
+                    }
+                    Text(
+                        text = "Validando acceso y sincronizando tu comercio...",
+                        fontSize = 12.sp,
+                        color = Color(0xFF475569)
+                    )
+                }
+            }
+        }
+        return
+    }
 
     if (state.firebaseUser == null && !state.demoMode) {
         AuthGateScreen(
             authBusy = state.authBusy,
             authError = state.authError,
-            onGoogleSignIn = { vm.signInWithGoogle(context) },
+            onGoogleSignIn = triggerSignIn,
             onEnterDemoRole = { vm.enterDemoRole(it) }
         )
         return
@@ -49,8 +103,9 @@ fun KazitaMainApp(
             negocio = activeNegocio,
             plataformaConfig = state.plataformaConfig,
             offlineHours = vm.offlineStatus().elapsedHours,
+            demoMode = state.demoMode,
             onRetryConnection = { vm.retryConnection() },
-            onSignOut = { vm.signOut() }
+            onSignOut = triggerSignOut
         )
         return
     }
@@ -73,7 +128,7 @@ fun KazitaMainApp(
                                 contentDescription = "Tema"
                             )
                         }
-                        IconButton(onClick = { vm.signOut() }) {
+                        IconButton(onClick = triggerSignOut) {
                             Icon(Icons.Rounded.Logout, contentDescription = "Salir")
                         }
                     }
@@ -231,8 +286,8 @@ fun KazitaMainApp(
                     role = role,
                     productos = state.snapshot.productos,
                     hideMonetaryValues = isAdmin && state.snapshot.config.ocultarStockValoradoYCostos,
-                    onSaveProducto = { id, n, cat, st, min, pr, co, com, desc, cols, act ->
-                        vm.saveProducto(id, n, cat, st, min, pr, co, com, desc, cols, act)
+                    onSaveProducto = { id, n, cat, st, min, pr, co, com, desc, cols, act, encargoSinStock ->
+                        vm.saveProducto(id, n, cat, st, min, pr, co, com, desc, cols, act, encargoSinStock)
                     },
                     onDeleteProducto = { vm.deleteProducto(it) }
                 )
@@ -302,7 +357,7 @@ fun KazitaMainApp(
                         vm.updateStoreConfig(n, s, wa, msg, pin, hide, reqPin)
                     },
                     onResetDemo = { vm.resetDemoData() },
-                    onSignOut = { vm.signOut() }
+                    onSignOut = triggerSignOut
                 )
             }
         }

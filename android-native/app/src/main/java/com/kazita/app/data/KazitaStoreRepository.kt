@@ -2,6 +2,7 @@ package com.kazita.app.data
 
 import android.content.Context
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.kazita.app.model.*
 import com.kazita.app.theme.normalizeCatalogoSlug
 import com.kazita.app.theme.normalizeWhatsappDigits
@@ -28,12 +29,24 @@ class KazitaStoreRepository(context: Context) {
             try {
                 val parsed = gson.fromJson(raw, KazitaStateSnapshot::class.java)
                 if (parsed != null) {
+                    val rawProds = runCatching {
+                        JsonParser.parseString(raw).asJsonObject.getAsJsonArray("productos")
+                    }.getOrNull()
+                    val normalizedProds = parsed.productos.mapIndexed { idx, p ->
+                        val obj = rawProds?.takeIf { idx < it.size() }?.get(idx)?.asJsonObject
+                        val hasActivo = obj?.has("activo") == true
+                        val hasEncargoFlag = obj?.has("permitirEncargoSinStock") == true
+                        p.copy(
+                            activo = if (hasActivo) p.activo else true,
+                            permitirEncargoSinStock = if (hasEncargoFlag) p.permitirEncargoSinStock else true
+                        )
+                    }
                     val cfg = if (!overrideName.isNullOrBlank()) {
                         parsed.config.copy(nombreComercio = overrideName)
                     } else {
                         parsed.config
                     }
-                    return parsed.copy(config = cfg)
+                    return parsed.copy(config = cfg, productos = normalizedProds)
                 }
             } catch (_: Exception) {
             }

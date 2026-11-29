@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kazita.app.model.KAZITA_APP_VERSION
@@ -21,7 +22,7 @@ import com.kazita.app.model.KazitaDemoRole
 import com.kazita.app.theme.CoralVibrant
 import com.kazita.app.theme.EmeraldDeep
 import com.kazita.app.theme.SlateSecondary
-import com.kazita.app.ui.components.KazitaLogo
+import com.kazita.app.ui.components.KazitaBrandLogoImage
 
 @Composable
 fun AuthGateScreen(
@@ -40,15 +41,16 @@ fun AuthGateScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(24.dp))
-        KazitaLogo(inverted = true, iconSize = 44.dp)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(20.dp))
+        KazitaBrandLogoImage(width = 164.dp, height = 118.dp)
+        Spacer(Modifier.height(12.dp))
         Text(
             text = "Gestión de stock, ventas en equipo, catálogo y encargos",
-            color = Color.White.copy(alpha = 0.85f),
-            fontSize = 13.sp
+            color = Color.White.copy(alpha = 0.88f),
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(22.dp))
 
         Card(
             shape = RoundedCornerShape(28.dp),
@@ -105,14 +107,14 @@ fun AuthGateScreen(
                     } else {
                         Icon(Icons.Rounded.AccountCircle, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Continuar con Google", fontWeight = FontWeight.Bold)
+                        Text("Iniciar sesión con Google", fontWeight = FontWeight.Bold)
                     }
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    text = "Explorar modo demostración sin cuenta",
+                    text = "Explorar demostración sin cuenta",
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 12.sp,
                     color = SlateSecondary
@@ -120,28 +122,21 @@ fun AuthGateScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
                         onClick = { onEnterDemoRole(KazitaDemoRole.ADMIN) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Dueño", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Dueño", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = { onEnterDemoRole(KazitaDemoRole.VENDEDOR) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Vendedor", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = { onEnterDemoRole(KazitaDemoRole.SUPER_USUARIO) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Súper", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Vendedor", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -153,6 +148,6 @@ fun AuthGateScreen(
             color = Color.White.copy(alpha = 0.65f),
             fontSize = 11.sp
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
     }
 }

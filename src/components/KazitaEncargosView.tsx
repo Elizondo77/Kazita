@@ -90,10 +90,20 @@ export function KazitaEncargosView({
   const [draftNota, setDraftNota] = useState('');
   const [encargoToComplete, setEncargoToComplete] = useState<Encargo | null>(null);
 
+  const encargableProductos = useMemo(
+    () =>
+      productos.filter(
+        (p) => p.activo && (p.stock > 0 || p.permitirEncargoSinStock !== false)
+      ),
+    [productos]
+  );
+
   const defaultOutOfStockId =
-    preselectProductId ||
-    productos.find((p) => p.stock === 0)?.id ||
-    productos[0]?.id ||
+    (preselectProductId &&
+      encargableProductos.some((p) => p.id === preselectProductId) &&
+      preselectProductId) ||
+    encargableProductos.find((p) => p.stock === 0)?.id ||
+    encargableProductos[0]?.id ||
     '';
 
   const [newProdId, setNewProdId] = useState(defaultOutOfStockId);
@@ -145,7 +155,8 @@ export function KazitaEncargosView({
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProdId || !newCliente.trim() || !newTelefono.trim()) return;
+    const targetProd = encargableProductos.find((p) => p.id === newProdId);
+    if (!targetProd || !newCliente.trim() || !newTelefono.trim()) return;
     onCrearEncargo({
       productoId: newProdId,
       cantidad: newQty,
@@ -514,17 +525,23 @@ export function KazitaEncargosView({
                 <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Producto solicitado *
                 </label>
-                <select
-                  value={newProdId}
-                  onChange={(e) => setNewProdId(e.target.value)}
-                  className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
-                >
-                  {productos.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.nombre} ({formatMoney(p.precioVenta)} · Stock: {p.stock})
-                    </option>
-                  ))}
-                </select>
+                {encargableProductos.length === 0 ? (
+                  <div className="p-3 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl">
+                    No hay productos habilitados que admitan encargos en este momento.
+                  </div>
+                ) : (
+                  <select
+                    value={newProdId}
+                    onChange={(e) => setNewProdId(e.target.value)}
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
+                  >
+                    {encargableProductos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nombre} ({formatMoney(p.precioVenta)} · Stock: {p.stock})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

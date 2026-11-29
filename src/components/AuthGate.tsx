@@ -16,7 +16,7 @@ import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { getFriendlyErrorMessage } from '../utils/errorMessages';
 import type { KazitaDemoRole } from '../types';
 import { KAZITA_APP_VERSION } from '../types';
-import { KazitaAppIcon, KazitaLogo } from './KazitaLogo';
+import { KazitaAppIcon, KazitaBrandLogo, KazitaLogo } from './KazitaLogo';
 import { ThemeToggle } from './ThemeToggle';
 
 interface AuthGateProps {
@@ -77,11 +77,14 @@ export function AuthGate({ onEnterDemoRole, onOpenDownloadPage }: AuthGateProps)
         {/* Left Brand & Architecture Panel */}
         <div className="lg:col-span-7 bg-[#064E3B] dark:bg-[#052920] text-white rounded-3xl p-7 sm:p-9 flex flex-col justify-between space-y-8 shadow-sm">
           <div className="space-y-5">
-            <div className="flex items-center gap-3.5">
-              <KazitaAppIcon size="lg" className="border border-white/15" />
-              <div>
-                <div className="text-xs font-semibold text-emerald-200 uppercase tracking-wider">
-                  Plataforma Comercial Multi-Tienda
+            <div className="flex flex-wrap items-center gap-4">
+              <KazitaBrandLogo size="md" className="border-white/20 shadow-sm" />
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2">
+                  <KazitaAppIcon size="sm" className="border border-white/20" />
+                  <span className="text-xs font-semibold text-emerald-200 uppercase tracking-wider">
+                    Gestión Comercial para tu Tienda
+                  </span>
                 </div>
                 <div className="text-sm font-medium text-emerald-100/90">
                   Stock en vivo · Ventas en equipo · Encargos con seña ($)
@@ -93,10 +96,10 @@ export function AuthGate({ onEnterDemoRole, onOpenDownloadPage }: AuthGateProps)
               Control total de tu comercio con acceso seguro por Google
             </h1>
             <p className="text-sm text-emerald-100/90 leading-relaxed max-w-xl">
-              Cada negocio opera de forma privada y aislada: el Super Usuario gestiona licencias,
-              cupos de administradores y vendedores, días habilitados y actualizaciones{' '}
-              <span className="font-bold text-white">sin ver jamás ventas, costos ni stock</span> de
-              terceros.
+              Cada negocio opera de forma privada y aislada entre{' '}
+              <span className="font-bold text-white">Dueño / Administrador y Vendedor</span>:
+              gestiona precios, inventario, ganancias protegidas detrás de la tuerca, catálogo en
+              vivo por WhatsApp y encargos con seña.
             </p>
           </div>
 
@@ -127,7 +130,7 @@ export function AuthGate({ onEnterDemoRole, onOpenDownloadPage }: AuthGateProps)
                 <span>Control 24h Offline</span>
               </div>
               <p className="text-xs text-emerald-100/85 leading-relaxed">
-                Respaldo local con límite de 24 hs sin conexión ampliable por licencia.
+                Respaldo local continuo para seguir vendiendo en el mostrador sin cortes.
               </p>
             </div>
           </div>
@@ -175,23 +178,9 @@ export function AuthGate({ onEnterDemoRole, onOpenDownloadPage }: AuthGateProps)
             {onEnterDemoRole && (
               <div className="pt-3 border-t border-slate-200/80 dark:border-emerald-900/50 space-y-2">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[#475569] dark:text-slate-400">
-                  Explorar prototipo local como:
+                  Explorar demostración sin cuenta como:
                 </div>
                 <div className="grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onEnterDemoRole('super_usuario')}
-                    className="w-full min-h-[40px] inline-flex items-center justify-between px-3.5 py-2 text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-[#064E3B] dark:text-emerald-200 rounded-xl transition-colors cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-[#F97316]" />
-                      <span>Super Usuario (Licencias + Mis Tiendas)</span>
-                    </span>
-                    <span className="text-[10px] font-mono text-[#475569] dark:text-emerald-300/80">
-                      Entrar
-                    </span>
-                  </button>
-
                   <button
                     type="button"
                     onClick={() => onEnterDemoRole('admin')}

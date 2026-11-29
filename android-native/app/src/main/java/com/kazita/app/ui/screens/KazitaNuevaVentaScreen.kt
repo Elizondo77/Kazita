@@ -117,12 +117,23 @@ fun KazitaNuevaVentaScreen(
                     }
 
                     if (prod.stock == 0) {
-                        OutlinedButton(
-                            onClick = onGoToEncargos,
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text("Encargar", fontSize = 12.sp)
+                        if (prod.permitirEncargoSinStock) {
+                            OutlinedButton(
+                                onClick = onGoToEncargos,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text("Encargar", fontSize = 12.sp)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {},
+                                enabled = false,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text("Sin encargo", fontSize = 11.sp)
+                            }
                         }
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

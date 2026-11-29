@@ -256,14 +256,25 @@ export function KazitaNuevaVentaView({
                   </div>
 
                   {outOfStock ? (
-                    <button
-                      type="button"
-                      onClick={() => onGoToEncargosWithProduct(p.id)}
-                      className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-emerald-950/60 dark:hover:bg-emerald-900 text-[#064E3B] dark:text-emerald-300 rounded-xl transition-colors cursor-pointer"
-                    >
-                      <ClipboardList className="w-3.5 h-3.5" />
-                      <span>Sin stock · Cargar Encargo</span>
-                    </button>
+                    p.permitirEncargoSinStock !== false ? (
+                      <button
+                        type="button"
+                        onClick={() => onGoToEncargosWithProduct(p.id)}
+                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-emerald-950/60 dark:hover:bg-emerald-900 text-[#064E3B] dark:text-emerald-300 rounded-xl transition-colors cursor-pointer"
+                      >
+                        <ClipboardList className="w-3.5 h-3.5" />
+                        <span>Sin stock · Cargar Encargo</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-100 dark:bg-[#071310] text-slate-400 rounded-xl cursor-not-allowed"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        <span>Sin stock · No admite encargo</span>
+                      </button>
+                    )
                   ) : inCartQty > 0 ? (
                     <div className="flex items-center justify-between bg-[#064E3B]/8 dark:bg-emerald-950/60 rounded-xl p-1">
                       <button

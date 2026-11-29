@@ -1,8 +1,10 @@
 package com.kazita.app.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -18,6 +20,8 @@ import androidx.compose.ui.unit.sp
 import com.kazita.app.model.*
 import com.kazita.app.theme.*
 import com.kazita.app.ui.components.openWhatsAppUrl
+import com.kazita.app.ui.components.shareCatalogToWhatsApp
+import com.kazita.app.ui.components.shareTextEverywhere
 
 @Composable
 fun KazitaCatalogoVivoScreen(
@@ -28,17 +32,60 @@ fun KazitaCatalogoVivoScreen(
     onCrearEncargoCatalogo: (String, Int, String, String, String) -> Unit
 ) {
     val context = LocalContext.current
+    val activeProducts = remember(productos) { productos.filter { it.activo } }
     val activeSellers = remember(vendedores) { vendedores.filter { it.activo } }
     var selectedSellerId by remember(activeSellers) { mutableStateOf(activeSellers.firstOrNull()?.id.orEmpty()) }
     val selectedSeller = activeSellers.firstOrNull { it.id == selectedSellerId } ?: activeSellers.firstOrNull()
     val targetWhatsapp = normalizeWhatsappDigits(selectedSeller?.whatsapp.orEmpty())
         .ifBlank { normalizeWhatsappDigits(config.whatsapp) }
 
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("Todas") }
+    val categories = remember(activeProducts) {
+        listOf("Todas") + activeProducts.map { it.categoria.ifBlank { "General" } }.distinct()
+    }
+
+    val filteredProducts = remember(activeProducts, searchQuery, selectedCategory) {
+        val q = searchQuery.trim().lowercase()
+        activeProducts.filter { prod ->
+            val catOk = selectedCategory == "Todas" || prod.categoria.ifBlank { "General" } == selectedCategory
+            if (!catOk) return@filter false
+            if (q.isEmpty()) true
+            else prod.nombre.lowercase().contains(q) ||
+                prod.categoria.lowercase().contains(q) ||
+                prod.descripcion.lowercase().contains(q) ||
+                prod.colores.any { it.lowercase().contains(q) }
+        }
+    }
+
+    val catalogUrl = "https://kazita.app/c/${config.slug.ifBlank { "tienda" }}"
+    val shareCatalogMessage = remember(activeProducts, config, catalogUrl) {
+        val lines = activeProducts.take(8).map { p ->
+            val status = when {
+                p.stock > 0 -> "${formatMoney(p.precioVenta)} (${p.stock} disp.)"
+                p.permitirEncargoSinStock -> "${formatMoney(p.precioVenta)} (Por encargo)"
+                else -> "${formatMoney(p.precioVenta)} (Agotado)"
+            }
+            "• ${p.nombre}: $status"
+        }
+        buildString {
+            appendLine("🛍️ *${config.nombreComercio}* — Catálogo Interactivo en Vivo")
+            appendLine(config.mensajeBienvenida)
+            appendLine()
+            lines.forEach { appendLine(it) }
+            if (activeProducts.size > 8) {
+                appendLine("...y ${activeProducts.size - 8} productos más disponibles.")
+            }
+            appendLine()
+            append("👉 Explorá el catálogo interactivo y armá tu pedido en vivo: $catalogUrl")
+        }
+    }
+
     val cart = remember { mutableStateMapOf<String, Int>() }
     var encargoProd by remember { mutableStateOf<Producto?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    val prodMap = remember(productos) { productos.associateBy { it.id } }
+    val prodMap = remember(activeProducts) { activeProducts.associateBy { it.id } }
     val cartTotal = cart.entries.sumOf { (id, qty) -> (prodMap[id]?.precioVenta ?: 0.0) * qty }
 
     LazyColumn(
@@ -52,14 +99,52 @@ fun KazitaCatalogoVivoScreen(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = EmeraldDeep)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(config.nombreComercio, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                     Text(config.mensajeBienvenida, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { shareCatalogToWhatsApp(context, shareCatalogMessage) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366), contentColor = Color(0xFF0F172A)),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("WhatsApp", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                shareTextEverywhere(
+                                    context,
+                                    "${config.nombreComercio} · Catálogo Interactivo",
+                                    shareCatalogMessage
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp), tint = CoralVibrant)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Otras redes", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+
                     if (activeSellers.isNotEmpty()) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(2.dp))
                         Text("Vendedor WhatsApp asignado:", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            activeSellers.take(3).forEach { s ->
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            activeSellers.take(4).forEach { s ->
                                 FilterChip(
                                     selected = s.id == selectedSeller?.id,
                                     onClick = { selectedSellerId = s.id },
@@ -67,6 +152,37 @@ fun KazitaCatalogoVivoScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                placeholder = { Text("Buscar en el catálogo interactivo...") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (categories.size > 1) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    categories.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat, fontSize = 12.sp) }
+                        )
                     }
                 }
             }
@@ -80,7 +196,7 @@ fun KazitaCatalogoVivoScreen(
             }
         }
 
-        items(productos.filter { it.activo }, key = { it.id }) { prod ->
+        items(filteredProducts, key = { it.id }) { prod ->
             val inCart = cart[prod.id] ?: 0
             Card(
                 shape = RoundedCornerShape(18.dp),
@@ -101,6 +217,9 @@ fun KazitaCatalogoVivoScreen(
                     if (prod.descripcion.isNotBlank()) {
                         Text(prod.descripcion, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    if (prod.colores.isNotEmpty()) {
+                        Text("Colores: ${prod.colores.joinToString(" · ")}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -108,10 +227,18 @@ fun KazitaCatalogoVivoScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (prod.stock > 0) "En stock (${prod.stock})" else "Sin stock · Bajo encargo",
+                            text = when {
+                                prod.stock > 0 -> "En stock (${prod.stock})"
+                                prod.permitirEncargoSinStock -> "Sin stock · Bajo encargo"
+                                else -> "Agotado · Sin encargo"
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (prod.stock > 0) EmeraldDeep else AmberStock
+                            color = when {
+                                prod.stock > 0 -> EmeraldDeep
+                                prod.permitirEncargoSinStock -> AmberStock
+                                else -> DangerRed
+                            }
                         )
 
                         if (prod.stock > 0) {
@@ -130,7 +257,7 @@ fun KazitaCatalogoVivoScreen(
                                     Icon(Icons.Rounded.AddCircle, contentDescription = null, tint = EmeraldDeep)
                                 }
                             }
-                        } else {
+                        } else if (prod.permitirEncargoSinStock) {
                             Button(
                                 onClick = { encargoProd = prod },
                                 colors = ButtonDefaults.buttonColors(containerColor = CoralVibrant),
@@ -138,6 +265,15 @@ fun KazitaCatalogoVivoScreen(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text("Pedir por encargo", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {},
+                                enabled = false,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("No admite encargo", fontSize = 11.sp)
                             }
                         }
                     }
@@ -171,6 +307,8 @@ fun KazitaCatalogoVivoScreen(
                                 infoMessage = "Pedido enviado y descontado del stock."
                                 if (targetWhatsapp.length >= 7) {
                                     openWhatsAppUrl(context, targetWhatsapp, msg)
+                                } else {
+                                    shareCatalogToWhatsApp(context, msg)
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CoralVibrant),
@@ -203,10 +341,10 @@ fun KazitaCatalogoVivoScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (cliente.isNotBlank() && telefono.isNotBlank()) {
+                        if (target.permitirEncargoSinStock && cliente.isNotBlank() && telefono.isNotBlank()) {
                             onCrearEncargoCatalogo(target.id, 1, cliente, telefono, selectedSeller?.id.orEmpty())
+                            val msg = "Hola${selectedSeller?.let { " ${it.nombre}" } ?: ""}, soy $cliente ($telefono). Quiero encargar 1x ${target.nombre} de ${config.nombreComercio}."
                             if (targetWhatsapp.length >= 7) {
-                                val msg = "Hola${selectedSeller?.let { " ${it.nombre}" } ?: ""}, soy $cliente ($telefono). Quiero encargar 1x ${target.nombre} de ${config.nombreComercio}."
                                 openWhatsAppUrl(context, targetWhatsapp, msg)
                             }
                             infoMessage = "Encargo enviado a la bandeja."

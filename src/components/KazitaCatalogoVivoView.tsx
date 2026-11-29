@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Ban,
   Check,
   CheckCircle2,
   ClipboardList,
@@ -11,6 +12,7 @@ import {
   Minus,
   Plus,
   Search,
+  Share2,
   ShoppingBag,
   ShoppingCart,
   Trash2,
@@ -71,6 +73,8 @@ export function KazitaCatalogoVivoView({
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCatalogMsg, setCopiedCatalogMsg] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
 
   const sellersWithWhatsapp = useMemo(
     () =>
@@ -92,6 +96,7 @@ export function KazitaCatalogoVivoView({
 
   const [clienteNombreCompra, setClienteNombreCompra] = useState('');
   const [checkoutSuccess, setCheckoutSuccess] = useState<string | null>(null);
+  const [checkoutWaUrl, setCheckoutWaUrl] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   // Encargo modal state for out-of-stock products
@@ -163,6 +168,46 @@ export function KazitaCatalogoVivoView({
       ? `${window.location.origin}/c/${config.slug}`
       : `https://kazita.app/c/${config.slug}`;
 
+  const storeWaDigits = normalizeWhatsappDigits(config.whatsapp);
+  const effectiveWaDigits = activeSellerContact
+    ? normalizeWhatsappDigits(activeSellerContact.whatsapp || '')
+    : storeWaDigits;
+
+  const shareCatalogMessage = useMemo(() => {
+    const featured = activeProducts.slice(0, 8).map((p) => {
+      const status =
+        p.stock > 0
+          ? `${formatMoney(p.precioVenta)} (${p.stock} disp.)`
+          : p.permitirEncargoSinStock !== false
+            ? `${formatMoney(p.precioVenta)} (Por encargo)`
+            : `${formatMoney(p.precioVenta)} (Agotado)`;
+      return `• ${p.nombre}: ${status}`;
+    });
+    const extra =
+      activeProducts.length > 8
+        ? `...y ${activeProducts.length - 8} productos más disponibles.`
+        : '';
+
+    return [
+      `🛍️ *${config.nombreComercio}* — Catálogo Interactivo en Vivo`,
+      config.mensajeBienvenida,
+      '',
+      ...featured,
+      extra,
+      '',
+      `👉 Tocá este enlace para ver stock en tiempo real, filtrar y armar tu pedido:`,
+      publicUrl,
+    ]
+      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+      .join('\n');
+  }, [activeProducts, config.mensajeBienvenida, config.nombreComercio, publicUrl]);
+
+  const whatsappCatalogShareUrl = `https://wa.me/?text=${encodeURIComponent(shareCatalogMessage)}`;
+  const telegramShareUrl = `https://t.me/share/url?url=${encodeURIComponent(publicUrl)}&text=${encodeURIComponent(
+    `🛍️ ${config.nombreComercio} — Catálogo Interactivo en Vivo\n${config.mensajeBienvenida}`
+  )}`;
+  const facebookShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(publicUrl)}`;
+
   const handleCopyUrl = async () => {
     try {
       await navigator.clipboard.writeText(publicUrl);
@@ -171,6 +216,32 @@ export function KazitaCatalogoVivoView({
     } catch {
       // ignore clipboard restrictions
     }
+  };
+
+  const handleCopyFullCatalogMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(shareCatalogMessage);
+      setCopiedCatalogMsg(true);
+      setTimeout(() => setCopiedCatalogMsg(false), 2000);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
+  const handleNativeShareOtherNetworks = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${config.nombreComercio} · Catálogo Interactivo`,
+          text: shareCatalogMessage,
+          url: publicUrl,
+        });
+        return;
+      } catch {
+        // user dismissed or unsupported; fall back to inline social options
+      }
+    }
+    setShareMenuOpen((prev) => !prev);
   };
 
   const addToCart = (prod: Producto) => {
@@ -206,6 +277,13 @@ export function KazitaCatalogoVivoView({
     if (cartDetails.length === 0) return;
     setCheckoutError(null);
     try {
+      const customerName = clienteNombreCompra.trim();
+      const orderLines = cartDetails
+        .map(
+          (d) =>
+            `• ${d.cantidad}x ${d.prod.nombre} (${formatMoney(d.subtotal)})`
+        )
+        .join('\n');
       const venta = onRegistrarVenta({
         vendedorId: 'catalogo_online',
         items: cartDetails.map((d) => ({
@@ -218,9 +296,24 @@ export function KazitaCatalogoVivoView({
       setCartOpen(false);
       setCheckoutSuccess(
         `Pedido confirmado (${formatMoney(venta.totalVenta)})${
-          clienteNombreCompra.trim() ? ` para ${clienteNombreCompra.trim()}` : ''
+          customerName ? ` para ${customerName}` : ''
         }. El stock en vivo se descontó automáticamente.`
       );
+      if (effectiveWaDigits.length >= 7) {
+        const waOrderMsg = [
+          `Hola${activeSellerContact ? ` ${activeSellerContact.nombre}` : ''}, confirmé este pedido desde el catálogo interactivo de *${config.nombreComercio}*:`,
+          orderLines,
+          `Total: ${formatMoney(venta.totalVenta)}`,
+          customerName ? `Cliente: ${customerName}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+        setCheckoutWaUrl(
+          `https://wa.me/${effectiveWaDigits}?text=${encodeURIComponent(waOrderMsg)}`
+        );
+      } else {
+        setCheckoutWaUrl(null);
+      }
       setClienteNombreCompra('');
     } catch (err) {
       setCheckoutError(err instanceof Error ? err.message : 'No se pudo procesar el pedido.');
@@ -228,6 +321,7 @@ export function KazitaCatalogoVivoView({
   };
 
   const openEncargoModal = (prod: Producto) => {
+    if (prod.permitirEncargoSinStock === false) return;
     setEncargoProduct(prod);
     setEncargoQty(1);
     setEncargoCliente('');
@@ -237,7 +331,14 @@ export function KazitaCatalogoVivoView({
 
   const handleSubmitEncargo = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!encargoProduct || !encargoCliente.trim() || !encargoTelefono.trim()) return;
+    if (
+      !encargoProduct ||
+      encargoProduct.permitirEncargoSinStock === false ||
+      !encargoCliente.trim() ||
+      !encargoTelefono.trim()
+    ) {
+      return;
+    }
     const created = onCrearEncargo({
       productoId: encargoProduct.id,
       cantidad: encargoQty,
@@ -252,11 +353,6 @@ export function KazitaCatalogoVivoView({
     setEncargoProduct(null);
     setEncargoSuccess(created);
   };
-
-  const storeWaDigits = normalizeWhatsappDigits(config.whatsapp);
-  const effectiveWaDigits = activeSellerContact
-    ? normalizeWhatsappDigits(activeSellerContact.whatsapp || '')
-    : storeWaDigits;
 
   return (
     <div
@@ -343,45 +439,123 @@ export function KazitaCatalogoVivoView({
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-white/15">
-            <div className="flex items-center gap-2 text-xs text-emerald-100 min-w-0">
-              <Globe className="w-4 h-4 text-[#F97316] shrink-0" />
-              <span className="font-mono truncate">{publicUrl}</span>
+          <div className="space-y-3 pt-3 border-t border-white/15">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs text-emerald-100 min-w-0">
+                <Globe className="w-4 h-4 text-[#F97316] shrink-0" />
+                <span className="font-mono truncate">{publicUrl}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <a
+                  href={whatsappCatalogShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 rounded-xl transition-colors shrink-0"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Enviar a WhatsApp</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleNativeShareOtherNetworks()}
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-white/15 hover:bg-white/25 text-white rounded-xl cursor-pointer shrink-0"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Otras redes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyUrl}
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-white text-[#064E3B] hover:bg-emerald-50 rounded-xl cursor-pointer shrink-0"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Enlace copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copiar enlace</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleCopyUrl}
-              className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-white text-[#064E3B] hover:bg-emerald-50 rounded-xl cursor-pointer shrink-0"
-            >
-              {copiedLink ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-700" />
-                  <span>Enlace copiado</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copiar enlace</span>
-                </>
-              )}
-            </button>
+
+            {shareMenuOpen && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10 text-xs">
+                <span className="text-emerald-200/90 font-medium mr-1">
+                  Compartir catálogo en:
+                </span>
+                <a
+                  href={telegramShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 bg-white/12 hover:bg-white/20 text-white font-semibold rounded-xl"
+                >
+                  <span>Telegram</span>
+                </a>
+                <a
+                  href={facebookShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 bg-white/12 hover:bg-white/20 text-white font-semibold rounded-xl"
+                >
+                  <span>Facebook</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyFullCatalogMessage()}
+                  className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 bg-white/12 hover:bg-white/20 text-white font-semibold rounded-xl cursor-pointer"
+                >
+                  {copiedCatalogMsg ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-300" />
+                      <span>Catálogo copiado para Instagram / TikTok</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copiar catálogo completo (Instagram / TikTok)</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
         {/* Feedback Banners */}
         {checkoutSuccess && (
-          <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 flex items-center justify-between gap-3 text-sm text-emerald-900 dark:text-emerald-100">
+          <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-emerald-900 dark:text-emerald-100">
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
               <span>{checkoutSuccess}</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setCheckoutSuccess(null)}
-              className="p-1.5 text-emerald-700 dark:text-emerald-300 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {checkoutWaUrl && (
+                <a
+                  href={checkoutWaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-[#064E3B] hover:bg-[#053D2E] text-white rounded-xl"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 text-[#F97316]" />
+                  <span>Enviar pedido por WhatsApp</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setCheckoutSuccess(null);
+                  setCheckoutWaUrl(null);
+                }}
+                className="p-1.5 text-emerald-700 dark:text-emerald-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -397,7 +571,20 @@ export function KazitaCatalogoVivoView({
                 </span>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {effectiveWaDigits.length >= 7 && (
+                <a
+                  href={`https://wa.me/${effectiveWaDigits}?text=${encodeURIComponent(
+                    `Hola${activeSellerContact ? ` ${activeSellerContact.nombre}` : ''}, soy ${encargoSuccess.clienteNombre} (${encargoSuccess.clienteTelefono}). Acabo de enviar un encargo de ${encargoSuccess.cantidad}x ${encargoSuccess.productoNombre} desde ${config.nombreComercio}.`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold bg-[#25D366] hover:bg-[#1EBE5D] text-slate-950 rounded-xl"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Avisar por WhatsApp</span>
+                </a>
+              )}
               {onNavigateToEncargos && (
                 <button
                   type="button"
@@ -493,6 +680,7 @@ export function KazitaCatalogoVivoView({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredProducts.map((p) => {
               const outOfStock = p.stock <= 0;
+              const allowsEncargo = p.permitirEncargoSinStock !== false;
               const lowStock = p.stock > 0 && p.stock <= p.stockMinimo;
               const inCart = cartDetails.find((d) => d.prod.id === p.id);
               const waUrl =
@@ -543,7 +731,9 @@ export function KazitaCatalogoVivoView({
                             }
                           >
                             {outOfStock
-                              ? 'Agotado · Por encargo'
+                              ? allowsEncargo
+                                ? 'Agotado · Por encargo'
+                                : 'Agotado · Sin encargo'
                               : lowStock
                                 ? `Últimas ${p.stock} uds.`
                                 : `Disponible (${p.stock} uds.)`}
@@ -586,14 +776,25 @@ export function KazitaCatalogoVivoView({
                     </div>
 
                     {outOfStock ? (
-                      <button
-                        type="button"
-                        onClick={() => openEncargoModal(p)}
-                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold bg-[#064E3B] hover:bg-[#053D2E] text-white rounded-2xl transition-colors cursor-pointer"
-                      >
-                        <ClipboardList className="w-4 h-4 text-[#F97316]" />
-                        <span>Pedir por Encargo</span>
-                      </button>
+                      allowsEncargo ? (
+                        <button
+                          type="button"
+                          onClick={() => openEncargoModal(p)}
+                          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold bg-[#064E3B] hover:bg-[#053D2E] text-white rounded-2xl transition-colors cursor-pointer"
+                        >
+                          <ClipboardList className="w-4 h-4 text-[#F97316]" />
+                          <span>Pedir por Encargo</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold bg-slate-100 dark:bg-[#071310] text-slate-500 dark:text-slate-400 rounded-2xl cursor-not-allowed"
+                        >
+                          <Ban className="w-4 h-4" />
+                          <span>Sin stock · No admite encargo</span>
+                        </button>
+                      )
                     ) : inCart ? (
                       <div className="flex items-center justify-between gap-2 bg-[#F3F4F6] dark:bg-[#071310] rounded-2xl p-1.5">
                         <button

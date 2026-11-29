@@ -29,7 +29,8 @@ object KazitaSampleData {
             stock = 14,
             stockMinimo = 5,
             categoria = "Calzado",
-            activo = true
+            activo = true,
+            permitirEncargoSinStock = true
         ),
         Producto(
             id = "prod_mochila_commuter",
@@ -42,7 +43,8 @@ object KazitaSampleData {
             stock = 4,
             stockMinimo = 5,
             categoria = "Accesorios",
-            activo = true
+            activo = true,
+            permitirEncargoSinStock = true
         ),
         Producto(
             id = "prod_reloj_cronografo",
@@ -55,7 +57,8 @@ object KazitaSampleData {
             stock = 0,
             stockMinimo = 3,
             categoria = "Relojería",
-            activo = true
+            activo = true,
+            permitirEncargoSinStock = true
         ),
         Producto(
             id = "prod_audifonos_estudio",
@@ -68,7 +71,8 @@ object KazitaSampleData {
             stock = 9,
             stockMinimo = 4,
             categoria = "Audio",
-            activo = true
+            activo = true,
+            permitirEncargoSinStock = true
         ),
         Producto(
             id = "prod_campera_urbana",
@@ -81,7 +85,8 @@ object KazitaSampleData {
             stock = 2,
             stockMinimo = 4,
             categoria = "Indumentaria",
-            activo = true
+            activo = true,
+            permitirEncargoSinStock = true
         ),
         Producto(
             id = "prod_termo_acero",
@@ -94,7 +99,8 @@ object KazitaSampleData {
             stock = 20,
             stockMinimo = 6,
             categoria = "Hogar",
-            activo = true
+            activo = true,
+            permitirEncargoSinStock = true
         )
     )
 

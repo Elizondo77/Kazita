@@ -110,6 +110,7 @@ interface KazitaBlockedScreenProps {
   negocio?: Negocio | null;
   plataformaConfig?: PlataformaConfig | null;
   offlineHours?: number;
+  demoMode?: boolean;
   onSignOut: () => void;
   onRetryConnection?: () => void;
 }
@@ -120,6 +121,7 @@ export function KazitaBlockedScreen({
   negocio,
   plataformaConfig,
   offlineHours,
+  demoMode = false,
   onSignOut,
   onRetryConnection,
 }: KazitaBlockedScreenProps) {
@@ -153,7 +155,9 @@ export function KazitaBlockedScreen({
     offline_expired: {
       icon: WifiOff,
       title: `Límite sin conexión superado (${negocio?.maxHorasOffline ?? 24} hs)`,
-      body: `Llevas ${offlineHours ?? 24} hs sin conexión a internet. Por seguridad de licencia, Kazita permite hasta ${negocio?.maxHorasOffline ?? 24} hs sin conexión salvo que el Super Usuario amplíe ese límite.`,
+      body: demoMode
+        ? `Simulaste ${offlineHours ?? 24} hs sin conexión a internet. Kazita protege la tienda bloqueando el acceso tras superar el límite de ${negocio?.maxHorasOffline ?? 24} hs offline.`
+        : `Llevas ${offlineHours ?? 24} hs sin conexión a internet. Por seguridad de licencia, Kazita permite hasta ${negocio?.maxHorasOffline ?? 24} hs sin conexión salvo que el Super Usuario amplíe ese límite.`,
       actionLabel: 'Reintentar conexión',
     },
   }[reason];

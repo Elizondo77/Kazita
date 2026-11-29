@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Ban,
+  ClipboardList,
+  Eye,
+  EyeOff,
   Package,
   Pencil,
   Plus,
@@ -43,6 +47,7 @@ const EMPTY_FORM: SaveProductoPayload = {
   fotos: [],
   colores: [],
   activo: true,
+  permitirEncargoSinStock: true,
 };
 
 function getSemaforo(stock: number, stockMinimo: number) {
@@ -85,9 +90,9 @@ export function KazitaStockView({
   const isAdmin = role === 'admin';
   const showUnitCost = isAdmin && !hideMonetaryValues;
   const [search, setSearch] = useState('');
-  const [semaforoFilter, setSemaforoFilter] = useState<'todos' | 'normal' | 'bajo' | 'agotado'>(
-    'todos'
-  );
+  const [semaforoFilter, setSemaforoFilter] = useState<
+    'todos' | 'normal' | 'bajo' | 'agotado' | 'deshabilitados'
+  >('todos');
   const [modalOpen, setModalOpen] = useState(openNewOnMount);
   const [form, setForm] = useState<SaveProductoPayload>(EMPTY_FORM);
   const [newColor, setNewColor] = useState('');
@@ -102,7 +107,11 @@ export function KazitaStockView({
     const q = search.trim().toLowerCase();
     return productos.filter((p) => {
       const sem = getSemaforo(p.stock, p.stockMinimo);
-      if (semaforoFilter !== 'todos' && sem.key !== semaforoFilter) return false;
+      if (semaforoFilter === 'deshabilitados') {
+        if (p.activo) return false;
+      } else if (semaforoFilter !== 'todos' && sem.key !== semaforoFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         p.nombre.toLowerCase().includes(q) ||
@@ -115,12 +124,50 @@ export function KazitaStockView({
   const counts = useMemo(() => {
     let bajo = 0;
     let agotado = 0;
+    let deshabilitados = 0;
     for (const p of productos) {
+      if (!p.activo) deshabilitados += 1;
       if (p.stock <= 0) agotado += 1;
       else if (p.stock <= p.stockMinimo) bajo += 1;
     }
-    return { bajo, agotado };
+    return { bajo, agotado, deshabilitados };
   }, [productos]);
+
+  const toggleProductoActivo = (p: Producto) => {
+    onSaveProducto({
+      id: p.id,
+      nombre: p.nombre,
+      categoria: p.categoria,
+      stock: p.stock,
+      stockMinimo: p.stockMinimo,
+      precioVenta: p.precioVenta,
+      costoCompra: p.costoCompra,
+      gananciaVendedorFija: p.gananciaVendedorFija,
+      descripcion: p.descripcion,
+      fotos: p.fotos,
+      colores: p.colores,
+      activo: !p.activo,
+      permitirEncargoSinStock: p.permitirEncargoSinStock !== false,
+    });
+  };
+
+  const toggleProductoEncargoSinStock = (p: Producto) => {
+    onSaveProducto({
+      id: p.id,
+      nombre: p.nombre,
+      categoria: p.categoria,
+      stock: p.stock,
+      stockMinimo: p.stockMinimo,
+      precioVenta: p.precioVenta,
+      costoCompra: p.costoCompra,
+      gananciaVendedorFija: p.gananciaVendedorFija,
+      descripcion: p.descripcion,
+      fotos: p.fotos,
+      colores: p.colores,
+      activo: p.activo,
+      permitirEncargoSinStock: p.permitirEncargoSinStock === false,
+    });
+  };
 
   const openCreate = () => {
     setForm(EMPTY_FORM);
@@ -143,6 +190,7 @@ export function KazitaStockView({
       fotos: [...p.fotos],
       colores: [...p.colores],
       activo: p.activo,
+      permitirEncargoSinStock: p.permitirEncargoSinStock !== false,
     });
     setNewColor('');
     setFormError(null);
@@ -214,6 +262,7 @@ export function KazitaStockView({
             { id: 'normal', label: 'Disponible' },
             { id: 'bajo', label: `Stock bajo (${counts.bajo})` },
             { id: 'agotado', label: `Agotados (${counts.agotado})` },
+            { id: 'deshabilitados', label: `Deshabilitados (${counts.deshabilitados})` },
           ].map((tab) => {
             const active = semaforoFilter === tab.id;
             return (
@@ -248,10 +297,13 @@ export function KazitaStockView({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:hidden gap-4">
             {filtered.map((p) => {
               const sem = getSemaforo(p.stock, p.stockMinimo);
+              const allowsEncargo = p.permitirEncargoSinStock !== false;
               return (
                 <article
                   key={p.id}
-                  className="perf-list-item bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-4 space-y-3"
+                  className={`perf-list-item bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-4 space-y-3 transition-opacity ${
+                    p.activo ? '' : 'opacity-70'
+                  }`}
                 >
                   <div className="flex items-start gap-3">
                     <div className="w-16 h-16 rounded-2xl overflow-hidden border border-slate-200 dark:border-emerald-900/60 shrink-0">
@@ -260,14 +312,29 @@ export function KazitaStockView({
                     <div className="flex-1 min-w-0">
                       <div className="text-[11px] font-medium text-[#475569] dark:text-slate-400">
                         {p.categoria}
+                        {!p.activo && ' · Deshabilitado'}
                       </div>
                       <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug">
                         {p.nombre}
                       </h3>
-                      <div className={`mt-1 inline-flex items-center gap-1.5 text-xs font-semibold ${sem.textClass}`}>
-                        <span className={`w-2 h-2 rounded-full ${sem.dotClass}`} />
-                        <span>
-                          {sem.label} · {p.stock} uds.
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                        <span className={`inline-flex items-center gap-1.5 font-semibold ${sem.textClass}`}>
+                          <span className={`w-2 h-2 rounded-full ${sem.dotClass}`} />
+                          <span>
+                            {sem.label} · {p.stock} uds.
+                          </span>
+                        </span>
+                        <span aria-hidden="true" className="text-slate-300">
+                          ·
+                        </span>
+                        <span
+                          className={
+                            allowsEncargo
+                              ? 'text-[#064E3B] dark:text-emerald-400 font-medium'
+                              : 'text-slate-500 dark:text-slate-400 font-medium'
+                          }
+                        >
+                          {allowsEncargo ? 'Admite encargo' : 'Sin encargo'}
                         </span>
                       </div>
                     </div>
@@ -299,23 +366,56 @@ export function KazitaStockView({
                   </div>
 
                   {isAdmin && (
-                    <div className="flex items-center justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => openEdit(p)}
-                        className="min-h-[40px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-100 dark:bg-emerald-950 text-slate-800 dark:text-slate-200 rounded-xl hover:bg-slate-200 cursor-pointer"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                        <span>Editar</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setProductToDelete(p)}
-                        aria-label={`Eliminar ${p.nombre}`}
-                        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-xl cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleProductoActivo(p)}
+                          className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl cursor-pointer transition-colors ${
+                            p.activo
+                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#064E3B] dark:text-emerald-300 hover:bg-emerald-100'
+                              : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 hover:bg-red-100'
+                          }`}
+                        >
+                          {p.activo ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          <span>{p.activo ? 'Habilitado' : 'Deshabilitado'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleProductoEncargoSinStock(p)}
+                          className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-xl cursor-pointer transition-colors ${
+                            allowsEncargo
+                              ? 'bg-slate-100 dark:bg-emerald-950 text-[#064E3B] dark:text-emerald-300 hover:bg-slate-200'
+                              : 'bg-slate-100 dark:bg-[#071310] text-slate-500 dark:text-slate-400 hover:bg-slate-200'
+                          }`}
+                        >
+                          {allowsEncargo ? (
+                            <ClipboardList className="w-3.5 h-3.5" />
+                          ) : (
+                            <Ban className="w-3.5 h-3.5" />
+                          )}
+                          <span>{allowsEncargo ? 'Encargo: Sí' : 'Encargo: No'}</span>
+                        </button>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(p)}
+                          className="min-h-[40px] flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-100 dark:bg-emerald-950 text-slate-800 dark:text-slate-200 rounded-xl hover:bg-slate-200 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setProductToDelete(p)}
+                          aria-label={`Eliminar ${p.nombre}`}
+                          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-xl cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   )}
                 </article>
@@ -331,6 +431,7 @@ export function KazitaStockView({
                   <tr className="border-b border-slate-200 dark:border-emerald-900/60 bg-slate-50 dark:bg-[#091713] text-xs font-semibold text-[#475569] dark:text-slate-400">
                     <th className="py-3.5 px-4">Producto</th>
                     <th className="py-3.5 px-4">Semáforo Stock</th>
+                    <th className="py-3.5 px-4">Estado / Encargo sin stock</th>
                     <th className="py-3.5 px-4 text-right">Precio Venta ($)</th>
                     {showUnitCost && <th className="py-3.5 px-4 text-right">Costo Unit. ($)</th>}
                     {isAdmin && <th className="py-3.5 px-4 text-right">Acciones</th>}
@@ -339,10 +440,13 @@ export function KazitaStockView({
                 <tbody className="divide-y divide-slate-200/80 dark:divide-emerald-900/40 text-sm">
                   {filtered.map((p) => {
                     const sem = getSemaforo(p.stock, p.stockMinimo);
+                    const allowsEncargo = p.permitirEncargoSinStock !== false;
                     return (
                       <tr
                         key={p.id}
-                        className="perf-row-item hover:bg-slate-50/90 dark:hover:bg-emerald-950/30 transition-colors"
+                        className={`perf-row-item hover:bg-slate-50/90 dark:hover:bg-emerald-950/30 transition-colors ${
+                          p.activo ? '' : 'opacity-65'
+                        }`}
                       >
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
@@ -377,6 +481,56 @@ export function KazitaStockView({
                               </div>
                             </div>
                           </div>
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          {isAdmin ? (
+                            <div className="flex flex-col items-start gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => toggleProductoActivo(p)}
+                                className={`min-h-[30px] inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg cursor-pointer transition-colors ${
+                                  p.activo
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-[#064E3B] dark:text-emerald-300 hover:bg-emerald-100'
+                                    : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 hover:bg-red-100'
+                                }`}
+                              >
+                                {p.activo ? (
+                                  <Eye className="w-3.5 h-3.5" />
+                                ) : (
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                )}
+                                <span>{p.activo ? 'Habilitado' : 'Deshabilitado'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => toggleProductoEncargoSinStock(p)}
+                                className={`min-h-[28px] inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-medium rounded-lg cursor-pointer transition-colors ${
+                                  allowsEncargo
+                                    ? 'bg-slate-100 dark:bg-emerald-950/40 text-[#064E3B] dark:text-emerald-300 hover:bg-slate-200'
+                                    : 'bg-slate-100 dark:bg-[#071310] text-slate-500 dark:text-slate-400 hover:bg-slate-200'
+                                }`}
+                              >
+                                {allowsEncargo ? (
+                                  <ClipboardList className="w-3 h-3" />
+                                ) : (
+                                  <Ban className="w-3 h-3" />
+                                )}
+                                <span>
+                                  {allowsEncargo
+                                    ? 'Encargo sin stock: Sí'
+                                    : 'Encargo sin stock: No'}
+                                </span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="text-xs text-[#475569] dark:text-slate-400 space-y-0.5">
+                              <div className="font-semibold text-slate-800 dark:text-slate-200">
+                                {p.activo ? 'Habilitado' : 'Deshabilitado'}
+                              </div>
+                              <div>{allowsEncargo ? 'Admite encargo' : 'Sin encargo'}</div>
+                            </div>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-4 text-right font-mono tabular-nums font-bold text-[#F97316]">
@@ -713,6 +867,50 @@ export function KazitaStockView({
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Visibilidad en catálogo y comportamiento sin stock */}
+              <div className="bg-[#F3F4F6] dark:bg-[#071310] border border-slate-200 dark:border-emerald-900/60 rounded-2xl p-4 space-y-3">
+                <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Visibilidad y pedidos por encargo
+                </div>
+                <label className="flex items-start justify-between gap-3 cursor-pointer">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Producto habilitado
+                    </div>
+                    <div className="text-[11px] text-[#475569] dark:text-slate-400">
+                      Si lo deshabilitas, se oculta del catálogo en vivo y de Nueva Venta sin eliminarse.
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={form.activo}
+                    onChange={(e) => setForm({ ...form, activo: e.target.checked })}
+                    className="mt-0.5 h-5 w-5 accent-[#064E3B] rounded cursor-pointer shrink-0"
+                  />
+                </label>
+
+                <div className="border-t border-slate-200 dark:border-emerald-900/50 pt-3">
+                  <label className="flex items-start justify-between gap-3 cursor-pointer">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                        Permitir encargo al quedar sin stock
+                      </div>
+                      <div className="text-[11px] text-[#475569] dark:text-slate-400">
+                        Cuando el stock llegue a 0, define si clientes y vendedores pueden encargarlo.
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={form.permitirEncargoSinStock !== false}
+                      onChange={(e) =>
+                        setForm({ ...form, permitirEncargoSinStock: e.target.checked })
+                      }
+                      className="mt-0.5 h-5 w-5 accent-[#F97316] rounded cursor-pointer shrink-0"
+                    />
+                  </label>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-emerald-900/60">

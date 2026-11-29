@@ -1,8 +1,10 @@
 package com.kazita.app.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -225,9 +227,13 @@ fun KazitaEncargosScreen(
         }
     }
 
+    val encargableProductos = remember(productos) {
+        productos.filter { it.activo && (it.stock > 0 || it.permitirEncargoSinStock) }
+    }
+
     if (newModalOpen) {
         NewEncargoDialog(
-            productos = productos,
+            productos = encargableProductos,
             onDismiss = { newModalOpen = false },
             onCreate = { prodId, qty, cli, tel, sena, nota ->
                 onCrearEncargo(prodId, qty, cli, tel, sena, nota)
@@ -255,7 +261,9 @@ private fun NewEncargoDialog(
     onDismiss: () -> Unit,
     onCreate: (String, Int, String, String, Double, String) -> Unit
 ) {
-    var selectedProdId by remember { mutableStateOf(productos.firstOrNull { it.stock == 0 }?.id ?: productos.firstOrNull()?.id.orEmpty()) }
+    var selectedProdId by remember(productos) {
+        mutableStateOf(productos.firstOrNull { it.stock == 0 }?.id ?: productos.firstOrNull()?.id.orEmpty())
+    }
     var qty by remember { mutableStateOf("1") }
     var cliente by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
@@ -267,11 +275,33 @@ private fun NewEncargoDialog(
         title = { Text("Nuevo Encargo", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Producto: ${productos.firstOrNull { it.id == selectedProdId }?.nombre ?: "Sin productos"}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                if (productos.isEmpty()) {
+                    Text(
+                        text = "No hay productos habilitados que admitan encargos en este momento.",
+                        fontSize = 12.sp,
+                        color = DangerRed
+                    )
+                } else {
+                    Text(
+                        text = "Producto: ${productos.firstOrNull { it.id == selectedProdId }?.nombre ?: "Seleccionar"}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        productos.forEach { prod ->
+                            FilterChip(
+                                selected = prod.id == selectedProdId,
+                                onClick = { selectedProdId = prod.id },
+                                label = { Text(prod.nombre.take(20), fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(value = cliente, onValueChange = { cliente = it }, label = { Text("Nombre del cliente *") }, singleLine = true)
                 OutlinedTextField(
                     value = telefono,

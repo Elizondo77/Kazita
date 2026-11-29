@@ -3,8 +3,9 @@ package com.kazita.app.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -13,17 +14,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kazita.app.R
 import com.kazita.app.model.AccessLockReason
 import com.kazita.app.model.Negocio
 import com.kazita.app.model.PlataformaConfig
@@ -40,78 +39,97 @@ fun openWhatsAppUrl(context: Context, rawPhone: String, message: String) {
     context.startActivity(intent)
 }
 
+fun shareCatalogToWhatsApp(context: Context, message: String) {
+    val encoded = Uri.encode(message)
+    val url = "https://wa.me/?text=$encoded"
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }.onFailure {
+        shareTextEverywhere(context, "Catálogo Kazita", message)
+    }
+}
+
+fun shareTextEverywhere(context: Context, title: String, message: String) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, message)
+    }
+    val chooser = Intent.createChooser(sendIntent, "Compartir catálogo en redes")
+    context.startActivity(chooser)
+}
+
+@Composable
+fun KazitaAppIconImage(
+    size: Dp = 36.dp,
+    inverted: Boolean = false
+) {
+    val shape = RoundedCornerShape((size.value * 0.28f).dp)
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(shape)
+            .background(EmeraldDeep)
+            .then(
+                if (inverted) Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), shape)
+                else Modifier
+            )
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.kazita_app_icon),
+            contentDescription = "kazita",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+fun KazitaBrandLogoImage(
+    width: Dp = 148.dp,
+    height: Dp = 108.dp
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = Modifier
+            .width(width)
+            .height(height)
+            .clip(shape)
+            .background(Color(0xFFE5E7EB))
+            .border(1.dp, Color.White.copy(alpha = 0.25f), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.kazita_brand_logo),
+            contentDescription = "Logo kazita",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
 @Composable
 fun KazitaLogo(
     inverted: Boolean = false,
     iconSize: Dp = 32.dp,
     showText: Boolean = true
 ) {
-    val strokeColor = if (inverted) Color.White else EmeraldDeep
     val textColor = if (inverted) Color.White else EmeraldDeep
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Canvas(modifier = Modifier.size(iconSize)) {
-            val w = size.width
-            val h = size.height
-            val sw = w * 0.085f
-
-            val roof = Path().apply {
-                moveTo(w * 0.14f, h * 0.48f)
-                lineTo(w * 0.50f, h * 0.18f)
-                lineTo(w * 0.86f, h * 0.48f)
-            }
-            drawPath(
-                path = roof,
-                color = strokeColor,
-                style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            val walls = Path().apply {
-                moveTo(w * 0.22f, h * 0.44f)
-                lineTo(w * 0.22f, h * 0.82f)
-                lineTo(w * 0.56f, h * 0.82f)
-            }
-            drawPath(
-                path = walls,
-                color = strokeColor,
-                style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            val tag = Path().apply {
-                moveTo(w * 0.54f, h * 0.52f)
-                lineTo(w * 0.74f, h * 0.52f)
-                lineTo(w * 0.88f, h * 0.66f)
-                lineTo(w * 0.74f, h * 0.84f)
-                lineTo(w * 0.54f, h * 0.84f)
-                close()
-            }
-            drawPath(path = tag, color = CoralVibrant)
-            drawCircle(
-                color = if (inverted) EmeraldDeep else Color.White,
-                radius = w * 0.045f,
-                center = Offset(w * 0.63f, h * 0.61f)
-            )
-        }
+        KazitaAppIconImage(size = iconSize, inverted = inverted)
 
         if (showText) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "kazita",
-                    color = textColor,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp
-                )
-                Text(
-                    text = " $",
-                    color = CoralVibrant,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black
-                )
-            }
+            Text(
+                text = "kazita",
+                color = textColor,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp
+            )
         }
     }
 }
@@ -198,6 +216,7 @@ fun KazitaBlockedScreen(
     negocio: Negocio?,
     plataformaConfig: PlataformaConfig,
     offlineHours: Double,
+    demoMode: Boolean = false,
     onRetryConnection: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -211,7 +230,11 @@ fun KazitaBlockedScreen(
         AccessLockReason.LICENSE_EXPIRED ->
             "Licencia vencida" to "El período habilitado de ${negocio?.nombreComercio ?: "tu comercio"} finalizó."
         AccessLockReason.OFFLINE_EXPIRED ->
-            "Límite sin conexión superado (${offlineHours}h)" to "Superaste el límite de ${negocio?.maxHorasOffline ?: 24}h sin conexión. Conéctate a internet para validar la licencia."
+            if (demoMode) {
+                "Límite sin conexión superado (${offlineHours}h)" to "Simulaste un período superior al límite de ${negocio?.maxHorasOffline ?: 24}h sin conexión."
+            } else {
+                "Límite sin conexión superado (${offlineHours}h)" to "Superaste el límite de ${negocio?.maxHorasOffline ?: 24}h sin conexión. Conéctate a internet para validar la licencia."
+            }
     }
 
     Box(
@@ -253,7 +276,7 @@ fun KazitaBlockedScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("Cerrar sesión")
+                    Text(if (demoMode) "Salir de demostración" else "Cerrar sesión")
                 }
             }
         }

@@ -24,7 +24,6 @@ enum class KazitaRole(val raw: String) {
 }
 
 enum class KazitaDemoRole {
-    SUPER_USUARIO,
     ADMIN,
     VENDEDOR
 }
@@ -98,6 +97,7 @@ data class Producto(
     val stockMinimo: Int = 5,
     val categoria: String = "General",
     val activo: Boolean = true,
+    val permitirEncargoSinStock: Boolean = true,
     val ownerId: String = "kazita_owner"
 )
 

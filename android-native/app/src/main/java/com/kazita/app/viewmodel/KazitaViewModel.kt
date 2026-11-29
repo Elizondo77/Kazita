@@ -80,6 +80,18 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(feedbackMessage = null, authError = null) }
     }
 
+    fun setAuthBusy(busy: Boolean) {
+        _uiState.update { it.copy(authBusy = busy, authError = if (busy) null else it.authError) }
+    }
+
+    fun setAuthError(message: String?) {
+        _uiState.update { it.copy(authBusy = false, authError = message) }
+    }
+
+    fun onFirebaseUserSignedIn(user: FirebaseUser) {
+        onFirebaseAuthenticated(user)
+    }
+
     fun signInWithGoogle(activityContext: Context) {
         viewModelScope.launch {
             _uiState.update { it.copy(authBusy = true, authError = null) }
@@ -172,12 +184,11 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun signOut() {
+    fun clearSessionAfterSignOut() {
         platformJob?.cancel()
         negociosJob?.cancel()
         ownNegJob?.cancel()
         membersJob?.cancel()
-        KazitaFirebase.signOut()
         _uiState.update {
             it.copy(
                 firebaseUser = null,
@@ -194,6 +205,11 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                 simulatedOfflineHours = null
             )
         }
+    }
+
+    fun signOut() {
+        KazitaFirebase.signOut()
+        clearSessionAfterSignOut()
     }
 
     fun enterDemoRole(role: KazitaDemoRole) {
@@ -227,11 +243,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
 
     fun isSuperUsuario(): Boolean {
         val st = _uiState.value
-        return if (st.firebaseUser != null) {
-            st.liveUsuario?.rol == UserRole.SUPER_USUARIO
-        } else {
-            st.demoMode && st.demoRole == KazitaDemoRole.SUPER_USUARIO
-        }
+        return st.firebaseUser != null && st.liveUsuario?.rol == UserRole.SUPER_USUARIO
     }
 
     fun effectiveBusinessRole(): KazitaRole {
@@ -426,7 +438,8 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         gananciaVendedorFija: Double,
         descripcion: String,
         colores: List<String> = emptyList(),
-        activo: Boolean = true
+        activo: Boolean = true,
+        permitirEncargoSinStock: Boolean = true
     ) {
         val prodId = id?.takeIf { it.isNotBlank() } ?: storeRepo.newId("prod")
         val saved = Producto(
@@ -441,7 +454,8 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
             stock = max(0, stock),
             stockMinimo = max(0, stockMinimo),
             categoria = categoria.trim().ifBlank { "General" },
-            activo = activo
+            activo = activo,
+            permitirEncargoSinStock = permitirEncargoSinStock
         )
         updateSnapshot { prev ->
             val exists = prev.productos.any { it.id == prodId }

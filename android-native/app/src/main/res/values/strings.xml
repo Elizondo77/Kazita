@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Kazita</string>
+    <string name="default_web_client_id" translatable="false">654139468201-e0nvpqcqi4q0lcp2ti2evhqcgc1dm52i.apps.googleusercontent.com</string>
 </resources>

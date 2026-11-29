@@ -33,6 +33,7 @@ export function createInitialProductos(): Producto[] {
       stockMinimo: 5,
       categoria: 'Calzado',
       activo: true,
+      permitirEncargoSinStock: true,
       ownerId: 'kazita_owner',
     },
     {
@@ -49,6 +50,7 @@ export function createInitialProductos(): Producto[] {
       stockMinimo: 5,
       categoria: 'Accesorios',
       activo: true,
+      permitirEncargoSinStock: true,
       ownerId: 'kazita_owner',
     },
     {
@@ -65,6 +67,7 @@ export function createInitialProductos(): Producto[] {
       stockMinimo: 3,
       categoria: 'Relojería',
       activo: true,
+      permitirEncargoSinStock: true,
       ownerId: 'kazita_owner',
     },
     {
@@ -81,6 +84,7 @@ export function createInitialProductos(): Producto[] {
       stockMinimo: 4,
       categoria: 'Audio',
       activo: true,
+      permitirEncargoSinStock: true,
       ownerId: 'kazita_owner',
     },
     {
@@ -97,6 +101,7 @@ export function createInitialProductos(): Producto[] {
       stockMinimo: 4,
       categoria: 'Indumentaria',
       activo: true,
+      permitirEncargoSinStock: true,
       ownerId: 'kazita_owner',
     },
     {
@@ -113,6 +118,7 @@ export function createInitialProductos(): Producto[] {
       stockMinimo: 6,
       categoria: 'Hogar',
       activo: true,
+      permitirEncargoSinStock: true,
       ownerId: 'kazita_owner',
     },
   ];

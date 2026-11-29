@@ -53,7 +53,7 @@ import type {
 } from './types';
 import { KAZITA_APP_VERSION } from './types';
 import { AuthGate } from './components/AuthGate';
-import { KazitaLogo } from './components/KazitaLogo';
+import { KazitaBrandLogo, KazitaLogo } from './components/KazitaLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { KazitaResumenView } from './components/KazitaResumenView';
 import { KazitaStockView } from './components/KazitaStockView';
@@ -180,7 +180,7 @@ export default function App() {
 
   // Local Demo Sandbox State (only when user clicks a demo role on AuthGate)
   const [demoMode, setDemoMode] = useState(false);
-  const [demoRole, setDemoRole] = useState<KazitaDemoRole>('super_usuario');
+  const [demoRole, setDemoRole] = useState<KazitaDemoRole>('admin');
   const [demoGov, setDemoGov] = useState<DemoGovernanceSnapshot>(() => loadDemoGovernance());
 
   // Super Usuario dual workspace state
@@ -188,9 +188,8 @@ export default function App() {
   const [activeOwnStore, setActiveOwnStore] = useState<Negocio | null>(null);
 
   const isAuthenticatedMode = Boolean(firebaseUser);
-  const effectiveSuperUsuario = isAuthenticatedMode
-    ? liveUsuario?.rol === 'super_usuario'
-    : demoMode && demoRole === 'super_usuario';
+  const effectiveSuperUsuario =
+    isAuthenticatedMode && liveUsuario?.rol === 'super_usuario';
 
   const resolvedOwnStore = useMemo(() => {
     if (!activeOwnStore) return null;
@@ -497,12 +496,12 @@ export default function App() {
 
     if (nextAdmins > targetNeg.maxAdmins) {
       throw new Error(
-        `Límite alcanzado: tu negocio tiene habilitados hasta ${targetNeg.maxAdmins} administrador(es). Solicita ampliar el cupo al Super Usuario.`
+        `Límite alcanzado: tu negocio tiene habilitados hasta ${targetNeg.maxAdmins} administrador(es) en esta tienda.`
       );
     }
     if (nextVendedores > targetNeg.maxVendedores) {
       throw new Error(
-        `Límite alcanzado: tu negocio tiene habilitados hasta ${targetNeg.maxVendedores} vendedor(es). Solicita ampliar el cupo al Super Usuario.`
+        `Límite alcanzado: tu negocio tiene habilitados hasta ${targetNeg.maxVendedores} vendedor(es) en esta tienda.`
       );
     }
 
@@ -599,15 +598,16 @@ export default function App() {
   if (!authReady || (firebaseUser && authBusy && !liveUsuario)) {
     return (
       <div className="min-h-screen bg-[#E5E7EB] dark:bg-[#071310] flex items-center justify-center p-6">
-        <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl px-7 py-6 flex items-center gap-4 shadow-sm">
-          <div className="w-5 h-5 border-2 border-[#064E3B] dark:border-emerald-400 border-t-transparent rounded-full animate-spin shrink-0" />
-          <div className="space-y-0.5">
-            <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+        <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl px-8 py-7 flex flex-col items-center text-center gap-4 shadow-sm max-w-xs w-full">
+          <KazitaBrandLogo size="lg" />
+          <div className="flex items-center gap-3">
+            <div className="w-4 h-4 border-2 border-[#064E3B] dark:border-emerald-400 border-t-transparent rounded-full animate-spin shrink-0" />
+            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
               Iniciando kazita
-            </div>
-            <div className="text-xs text-[#475569] dark:text-slate-400">
-              Validando cuenta Google, licencia y sincronización...
-            </div>
+            </span>
+          </div>
+          <div className="text-xs text-[#475569] dark:text-slate-400">
+            Validando acceso y sincronizando tu comercio...
           </div>
         </div>
       </div>
@@ -687,6 +687,7 @@ export default function App() {
         negocio={activeNegocio}
         plataformaConfig={activePlataformaConfig}
         offlineHours={offlineStatus.elapsedHours}
+        demoMode={demoMode}
         onRetryConnection={() => {
           setSimulatedOfflineHours(null);
           if (isAuthenticatedMode) {
@@ -697,7 +698,7 @@ export default function App() {
         }}
         onSignOut={() => {
           if (demoMode) {
-            setDemoRole('super_usuario');
+            setDemoMode(false);
             setSimulatedOfflineHours(null);
           } else {
             void handleSignOutGoogle();
