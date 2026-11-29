@@ -5,6 +5,20 @@ const rootDir = process.cwd();
 const packageJsonPath = path.join(rootDir, 'package.json');
 const typesPath = path.join(rootDir, 'src', 'types.ts');
 const androidGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
+const kotlinGradlePath = path.join(rootDir, 'android-native', 'app', 'build.gradle.kts');
+const kotlinModelsPath = path.join(
+  rootDir,
+  'android-native',
+  'app',
+  'src',
+  'main',
+  'java',
+  'com',
+  'kazita',
+  'app',
+  'model',
+  'KazitaModels.kt'
+);
 
 const args = process.argv.slice(2);
 const syncAndroidOnly = args.includes('--sync-android');
@@ -76,6 +90,15 @@ if (!syncAndroidOnly) {
     );
     fs.writeFileSync(typesPath, updatedTypes, 'utf8');
   }
+
+  if (fs.existsSync(kotlinModelsPath)) {
+    const ktContent = fs.readFileSync(kotlinModelsPath, 'utf8');
+    const updatedKt = ktContent.replace(
+      /const val KAZITA_APP_VERSION = "[^"]+"/,
+      `const val KAZITA_APP_VERSION = "${targetVersion}"`
+    );
+    fs.writeFileSync(kotlinModelsPath, updatedKt, 'utf8');
+  }
 }
 
 if (fs.existsSync(androidGradlePath)) {
@@ -83,6 +106,13 @@ if (fs.existsSync(androidGradlePath)) {
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${targetCode}`);
   gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${targetVersion}"`);
   fs.writeFileSync(androidGradlePath, gradle, 'utf8');
+}
+
+if (fs.existsSync(kotlinGradlePath)) {
+  let kts = fs.readFileSync(kotlinGradlePath, 'utf8');
+  kts = kts.replace(/versionCode\s*=\s*\d+/, `versionCode = ${targetCode}`);
+  kts = kts.replace(/versionName\s*=\s*"[^"]+"/, `versionName = "${targetVersion}"`);
+  fs.writeFileSync(kotlinGradlePath, kts, 'utf8');
 }
 
 process.stdout.write(`${targetVersion}\n`);
