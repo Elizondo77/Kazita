@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Eye,
-  EyeOff,
-  Lock,
   Package,
   Pencil,
   Plus,
@@ -27,9 +24,7 @@ const STUDIO_PHOTOS = [
 interface KazitaStockViewProps {
   role: KazitaRole;
   productos: Producto[];
-  sellerPrivacyUnlocked: boolean;
-  onRequestSellerPin: () => void;
-  onLockSellerPrivacy: () => void;
+  hideMonetaryValues?: boolean;
   onSaveProducto: (input: SaveProductoPayload) => Producto;
   onDeleteProducto: (id: string) => void;
   openNewOnMount?: boolean;
@@ -81,15 +76,14 @@ function getSemaforo(stock: number, stockMinimo: number) {
 export function KazitaStockView({
   role,
   productos,
-  sellerPrivacyUnlocked,
-  onRequestSellerPin,
-  onLockSellerPrivacy,
+  hideMonetaryValues = false,
   onSaveProducto,
   onDeleteProducto,
   openNewOnMount = false,
   onConsumedOpenNew,
 }: KazitaStockViewProps) {
   const isAdmin = role === 'admin';
+  const showUnitCost = isAdmin && !hideMonetaryValues;
   const [search, setSearch] = useState('');
   const [semaforoFilter, setSemaforoFilter] = useState<'todos' | 'normal' | 'bajo' | 'agotado'>(
     'todos'
@@ -174,7 +168,7 @@ export function KazitaStockView({
 
   return (
     <div className="space-y-5">
-      {/* Header & Role Privacy Banner */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
@@ -182,37 +176,13 @@ export function KazitaStockView({
           </h1>
           <p className="text-xs text-[#475569] dark:text-slate-400">
             {isAdmin
-              ? 'Define precio de venta ($), costo unitario ($), ganancia fija del vendedor ($) y stock mínimo.'
-              : 'Consulta precios ($) y stock en tiempo real. Tus ganancias fijas están protegidas en modo mostrador.'}
+              ? 'Gestiona precios ($), unidades disponibles y alertas de reposición. Las ganancias detalladas están ocultas en Ajustes.'
+              : 'Consulta precios ($) y stock disponible en tiempo real. Tus ganancias personales se consultan desde Ajustes.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          {!isAdmin && (
-            <button
-              type="button"
-              onClick={sellerPrivacyUnlocked ? onLockSellerPrivacy : onRequestSellerPin}
-              className={`min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-2xl border transition-colors cursor-pointer ${
-                sellerPrivacyUnlocked
-                  ? 'bg-[#064E3B] text-white border-[#064E3B]'
-                  : 'bg-white dark:bg-[#0E1E19] text-slate-800 dark:text-slate-200 border-slate-300 dark:border-emerald-900'
-              }`}
-            >
-              {sellerPrivacyUnlocked ? (
-                <>
-                  <EyeOff className="w-4 h-4" />
-                  <span>Ocultar Ganancias</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="w-4 h-4 text-[#F97316]" />
-                  <span>Ver Mi Ganancia ($)</span>
-                </>
-              )}
-            </button>
-          )}
-
-          {isAdmin && (
+        {isAdmin && (
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={openCreate}
@@ -221,8 +191,8 @@ export function KazitaStockView({
               <Plus className="w-4 h-4" />
               <span>Añadir Producto</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Search + Semáforo Filter */}
@@ -312,38 +282,19 @@ export function KazitaStockView({
                     </div>
 
                     <div>
-                      <div className="text-[#475569] dark:text-slate-400">Ganancia Vendedor</div>
-                      {isAdmin || sellerPrivacyUnlocked ? (
-                        <div className="text-sm font-bold font-mono tabular-nums text-[#064E3B] dark:text-emerald-400">
-                          +{formatMoney(p.gananciaVendedorFija)} / u.
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={onRequestSellerPin}
-                          className="inline-flex items-center gap-1.5 font-mono text-sm text-[#475569] dark:text-slate-400 hover:text-[#064E3B] cursor-pointer"
-                        >
-                          <span>$ ••••</span>
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <div className="text-[#475569] dark:text-slate-400">Stock Mínimo</div>
+                      <div className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
+                        {p.stockMinimo} uds.
+                      </div>
                     </div>
 
-                    {isAdmin && (
-                      <>
-                        <div>
-                          <div className="text-[#475569] dark:text-slate-400">Costo Unitario</div>
-                          <div className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
-                            {formatMoney(p.costoCompra)}
-                          </div>
+                    {showUnitCost && (
+                      <div className="col-span-2">
+                        <div className="text-[#475569] dark:text-slate-400">Costo Unitario</div>
+                        <div className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
+                          {formatMoney(p.costoCompra)}
                         </div>
-                        <div>
-                          <div className="text-[#475569] dark:text-slate-400">Stock Mínimo</div>
-                          <div className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
-                            {p.stockMinimo} uds.
-                          </div>
-                        </div>
-                      </>
+                      </div>
                     )}
                   </div>
 
@@ -381,8 +332,7 @@ export function KazitaStockView({
                     <th className="py-3.5 px-4">Producto</th>
                     <th className="py-3.5 px-4">Semáforo Stock</th>
                     <th className="py-3.5 px-4 text-right">Precio Venta ($)</th>
-                    {isAdmin && <th className="py-3.5 px-4 text-right">Costo Unit. ($)</th>}
-                    <th className="py-3.5 px-4 text-right">Ganancia Vendedor ($)</th>
+                    {showUnitCost && <th className="py-3.5 px-4 text-right">Costo Unit. ($)</th>}
                     {isAdmin && <th className="py-3.5 px-4 text-right">Acciones</th>}
                   </tr>
                 </thead>
@@ -433,30 +383,11 @@ export function KazitaStockView({
                           {formatMoney(p.precioVenta)}
                         </td>
 
-                        {isAdmin && (
+                        {showUnitCost && (
                           <td className="py-3.5 px-4 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {formatMoney(p.costoCompra)}
                           </td>
                         )}
-
-                        <td className="py-3.5 px-4 text-right font-mono tabular-nums">
-                          {isAdmin || sellerPrivacyUnlocked ? (
-                            <span className="font-bold text-[#064E3B] dark:text-emerald-400">
-                              +{formatMoney(p.gananciaVendedorFija)} / u.
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={onRequestSellerPin}
-                              className="inline-flex items-center gap-1.5 text-xs font-mono text-[#475569] dark:text-slate-400 hover:text-[#064E3B] cursor-pointer"
-                              title="Desbloquear con PIN de mostrador"
-                            >
-                              <Lock className="w-3 h-3" />
-                              <span>$ ••••</span>
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </td>
 
                         {isAdmin && (
                           <td className="py-3.5 px-4 text-right">

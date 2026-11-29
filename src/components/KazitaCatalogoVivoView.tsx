@@ -20,6 +20,7 @@ import type {
   Encargo,
   KazitaStoreConfig,
   Producto,
+  Vendedor,
   Venta,
 } from '../types';
 import type { CreateEncargoPayload } from '../services/kazitaStore';
@@ -32,6 +33,7 @@ import { ThemeToggle } from './ThemeToggle';
 interface KazitaCatalogoVivoViewProps {
   config: KazitaStoreConfig;
   productos: Producto[];
+  vendedores?: Vendedor[];
   isDark: boolean;
   onToggleTheme: () => void;
   onRegistrarVenta: (params: {
@@ -54,6 +56,7 @@ interface CartLine {
 export function KazitaCatalogoVivoView({
   config,
   productos,
+  vendedores = [],
   isDark,
   onToggleTheme,
   onRegistrarVenta,
@@ -68,6 +71,24 @@ export function KazitaCatalogoVivoView({
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const sellersWithWhatsapp = useMemo(
+    () =>
+      vendedores.filter(
+        (v) => v.activo && normalizeWhatsappDigits(v.whatsapp || '').length >= 7
+      ),
+    [vendedores]
+  );
+  const [selectedSellerId, setSelectedSellerId] = useState<string>(
+    () => sellersWithWhatsapp[0]?.id || ''
+  );
+  const activeSellerContact = useMemo(
+    () =>
+      sellersWithWhatsapp.find((v) => v.id === selectedSellerId) ||
+      sellersWithWhatsapp[0] ||
+      null,
+    [sellersWithWhatsapp, selectedSellerId]
+  );
 
   const [clienteNombreCompra, setClienteNombreCompra] = useState('');
   const [checkoutSuccess, setCheckoutSuccess] = useState<string | null>(null);
@@ -226,12 +247,16 @@ export function KazitaCatalogoVivoView({
         encargoNota.trim() ||
         'Solicitado desde el Catálogo en Vivo por producto sin stock.',
       origen: 'catalogo',
+      vendedorId: activeSellerContact?.id,
     });
     setEncargoProduct(null);
     setEncargoSuccess(created);
   };
 
   const storeWaDigits = normalizeWhatsappDigits(config.whatsapp);
+  const effectiveWaDigits = activeSellerContact
+    ? normalizeWhatsappDigits(activeSellerContact.whatsapp || '')
+    : storeWaDigits;
 
   return (
     <div
@@ -430,6 +455,35 @@ export function KazitaCatalogoVivoView({
           </div>
         </div>
 
+        {/* Seller WhatsApp Selector */}
+        {sellersWithWhatsapp.length > 0 && (
+          <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <MessageCircle className="w-4 h-4 text-[#064E3B] dark:text-emerald-400 shrink-0" />
+              <span>Asesor de ventas por WhatsApp:</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {sellersWithWhatsapp.map((seller) => {
+                const selected = activeSellerContact?.id === seller.id;
+                return (
+                  <button
+                    key={seller.id}
+                    type="button"
+                    onClick={() => setSelectedSellerId(seller.id)}
+                    className={`min-h-[34px] px-3 py-1 text-xs font-semibold rounded-xl transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#064E3B] text-white'
+                        : 'bg-slate-100 dark:bg-[#071310] text-[#475569] dark:text-slate-300 hover:bg-slate-200'
+                    }`}
+                  >
+                    {seller.nombre}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Product Grid */}
         {filteredProducts.length === 0 ? (
           <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-12 text-center text-sm text-[#475569] dark:text-slate-400">
@@ -442,8 +496,8 @@ export function KazitaCatalogoVivoView({
               const lowStock = p.stock > 0 && p.stock <= p.stockMinimo;
               const inCart = cartDetails.find((d) => d.prod.id === p.id);
               const waUrl =
-                storeWaDigits.length >= 7
-                  ? buildWhatsAppInquiryUrl(storeWaDigits, {
+                effectiveWaDigits.length >= 7
+                  ? buildWhatsAppInquiryUrl(effectiveWaDigits, {
                       productName: p.nombre,
                       price: p.precioVenta,
                       storeName: config.nombreComercio,

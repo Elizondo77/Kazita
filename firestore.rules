@@ -19,7 +19,8 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    // Hardcoded Super Usuarios (owners of the app)
+    // Platform Super Usuarios: manage licenses, quotas, lockouts, offline limits, and app updates ONLY.
+    // Strictly excluded from business operational data (productos, ventas, costos, encargos).
     function isSuperUsuario() {
       return isVerifiedUser() &&
         request.auth.token.email in ['leonelizondo16@gmail.com', 'elizondoleon7@gmail.com'];
@@ -35,19 +36,40 @@ service cloud.firestore {
     }
 
     function isActiveUsuario() {
-      return isSuperUsuario() || (hasUsuarioDoc() && getUsuarioData().activo == true);
+      return hasUsuarioDoc() && getUsuarioData().activo == true;
     }
 
+    // Business Owner / Admin ONLY (excludes Super Usuario to protect business privacy)
     function isAdmin() {
-      return isSuperUsuario() || (
-        hasUsuarioDoc() &&
+      return hasUsuarioDoc() &&
         getUsuarioData().activo == true &&
-        getUsuarioData().rol in ['admin', 'super_usuario']
-      );
+        getUsuarioData().rol == 'admin';
+    }
+
+    function isAdminOfNegocio(negocioId) {
+      return isAdmin() && getUsuarioData().negocioId == negocioId;
+    }
+
+    function isNegocioPrimaryOwner(negocioId) {
+      return isVerifiedUser() &&
+        isValidId(negocioId) &&
+        exists(/databases/$(database)/documents/negocios/$(negocioId)) &&
+        get(/databases/$(database)/documents/negocios/$(negocioId)).data.duenoPrincipalEmail == request.auth.token.email;
+    }
+
+    function isSuperUsuarioOwnNegocioDoc(data) {
+      return isSuperUsuario() &&
+        ('negocioId' in data) &&
+        isNegocioPrimaryOwner(data.negocioId);
     }
 
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalNegocioId(data) {
+      return !('negocioId' in data) ||
+        (data.negocioId is string && data.negocioId.size() <= 128 && data.negocioId.matches('^[a-zA-Z0-9_\\-]*$'));
     }
 
     function incoming() {
@@ -64,7 +86,7 @@ service cloud.firestore {
     function isValidUsuario(data, usuarioId) {
       return data.keys().hasAll(['uid', 'email', 'nombre', 'rol', 'activo', 'fechaCreacion', 'updatedAt']) &&
         data.keys().hasOnly([
-          'uid', 'email', 'nombre', 'rol', 'activo', 'photoURL',
+          'uid', 'email', 'nombre', 'rol', 'activo', 'negocioId', 'photoURL',
           'whatsapp', 'catalogoSlug', 'fechaCreacion', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -73,11 +95,87 @@ service cloud.firestore {
         data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
         data.rol in ['super_usuario', 'admin', 'vendedor'] &&
         data.activo is bool &&
+        (!('negocioId' in data) || (data.negocioId is string && data.negocioId.size() <= 128 && data.negocioId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
         (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
         (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 20 && data.whatsapp.matches('^[0-9]{0,20}$'))) &&
         (!('catalogoSlug' in data) || (data.catalogoSlug is string && data.catalogoSlug.size() <= 64 && data.catalogoSlug.matches('^[a-zA-Z0-9_\\-]*$'))) &&
         data.fechaCreacion is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidNegocio(data, negocioId) {
+      return data.keys().hasAll([
+          'id', 'nombreComercio', 'duenoPrincipalEmail', 'maxAdmins', 'maxVendedores',
+          'adminsUtilizados', 'vendedoresUtilizados', 'diasHabilitados',
+          'fechaInicioMs', 'fechaVencimientoMs', 'bloqueado', 'maxHorasOffline',
+          'createdAtMs', 'updatedAtMs'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nombreComercio', 'duenoPrincipalEmail', 'esTiendaPropiaSuperUsuario',
+          'maxAdmins', 'maxVendedores', 'adminsUtilizados', 'vendedoresUtilizados',
+          'diasHabilitados', 'fechaInicioMs', 'fechaVencimientoMs', 'bloqueado',
+          'motivoBloqueo', 'maxHorasOffline', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == negocioId &&
+        data.nombreComercio is string && data.nombreComercio.size() >= 1 && data.nombreComercio.size() <= 120 &&
+        data.duenoPrincipalEmail is string && data.duenoPrincipalEmail.size() >= 3 && data.duenoPrincipalEmail.size() <= 200 &&
+        (!('esTiendaPropiaSuperUsuario' in data) || data.esTiendaPropiaSuperUsuario is bool) &&
+        data.maxAdmins is int && data.maxAdmins >= 1 && data.maxAdmins <= 100 &&
+        data.maxVendedores is int && data.maxVendedores >= 0 && data.maxVendedores <= 500 &&
+        data.adminsUtilizados is int && data.adminsUtilizados >= 0 && data.adminsUtilizados <= data.maxAdmins &&
+        data.vendedoresUtilizados is int && data.vendedoresUtilizados >= 0 && data.vendedoresUtilizados <= data.maxVendedores &&
+        data.diasHabilitados is int && data.diasHabilitados >= 0 && data.diasHabilitados <= 3650 &&
+        data.fechaInicioMs is int && data.fechaInicioMs > 0 &&
+        data.fechaVencimientoMs is int && data.fechaVencimientoMs >= data.fechaInicioMs &&
+        data.bloqueado is bool &&
+        (!('motivoBloqueo' in data) || (data.motivoBloqueo is string && data.motivoBloqueo.size() <= 240)) &&
+        data.maxHorasOffline is int && data.maxHorasOffline >= 1 && data.maxHorasOffline <= 720 &&
+        data.createdAtMs is int && data.createdAtMs > 0 &&
+        data.updatedAtMs is int && data.updatedAtMs >= data.createdAtMs;
+    }
+
+    function isValidMiembroEquipo(data, miembroId) {
+      return data.keys().hasAll([
+          'id', 'negocioId', 'email', 'nombre', 'rol', 'activo',
+          'invitedByUid', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'negocioId', 'email', 'nombre', 'rol', 'activo',
+          'whatsapp', 'uid', 'invitedByUid', 'createdAtMs', 'updatedAtMs'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == miembroId &&
+        isValidId(data.negocioId) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
+        data.rol in ['admin', 'vendedor'] &&
+        data.activo is bool &&
+        (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 20 && data.whatsapp.matches('^[0-9]{0,20}$'))) &&
+        (!('uid' in data) || (data.uid is string && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        isValidId(data.invitedByUid) &&
+        data.createdAtMs is int && data.createdAtMs > 0 &&
+        data.updatedAtMs is int && data.updatedAtMs >= data.createdAtMs;
+    }
+
+    function isValidPlataformaConfig(data, configId) {
+      return configId == 'global' &&
+        data.keys().hasAll([
+          'id', 'versionMinima', 'avisoActivo', 'avisoTitulo',
+          'avisoMensaje', 'bloqueoPorActualizacion', 'updatedBy', 'updatedAtMs'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'versionMinima', 'avisoActivo', 'avisoTitulo',
+          'avisoMensaje', 'bloqueoPorActualizacion', 'updatedBy', 'updatedAtMs'
+        ]) &&
+        data.id == configId &&
+        data.versionMinima is string && data.versionMinima.size() >= 1 && data.versionMinima.size() <= 32 &&
+        data.avisoActivo is bool &&
+        data.avisoTitulo is string && data.avisoTitulo.size() <= 120 &&
+        data.avisoMensaje is string && data.avisoMensaje.size() <= 500 &&
+        data.bloqueoPorActualizacion is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedAtMs is int && data.updatedAtMs > 0;
     }
 
     function isValidProducto(data, productoId) {
@@ -87,12 +185,13 @@ service cloud.firestore {
           'categoria', 'activo', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'nombre', 'fotos', 'colores', 'descripcion',
+          'id', 'negocioId', 'nombre', 'fotos', 'colores', 'descripcion',
           'precioVenta', 'costoCompra', 'gananciaVendedorFija', 'stock', 'stockMinimo',
           'categoria', 'activo', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.id == productoId &&
+        isValidOptionalNegocioId(data) &&
         data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
         data.fotos is list && data.fotos.size() <= 10 &&
         (data.fotos.size() == 0 || (data.fotos[0] is string && data.fotos[0].size() >= 1 && data.fotos[0].size() <= 1000)) &&
@@ -116,10 +215,11 @@ service cloud.firestore {
           'id', 'nombre', 'email', 'comisionFija', 'activo', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'nombre', 'email', 'whatsapp', 'comisionFija', 'activo', 'ownerId', 'createdAt', 'updatedAt'
+          'id', 'negocioId', 'nombre', 'email', 'whatsapp', 'comisionFija', 'activo', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.id == vendedorId &&
+        isValidOptionalNegocioId(data) &&
         data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
         (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 20 && data.whatsapp.matches('^[0-9]{0,20}$'))) &&
@@ -153,11 +253,12 @@ service cloud.firestore {
           'totalGananciaNeta', 'fecha', 'estado', 'anulada', 'ownerId'
         ]) &&
         data.keys().hasOnly([
-          'id', 'vendedorId', 'items', 'totalVenta', 'totalComision',
+          'id', 'negocioId', 'vendedorId', 'items', 'totalVenta', 'totalComision',
           'totalGananciaNeta', 'fecha', 'estado', 'anulada', 'fechaAnulacion', 'ownerId'
         ]) &&
         isValidId(data.id) &&
         data.id == ventaId &&
+        isValidOptionalNegocioId(data) &&
         isValidId(data.vendedorId) &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
         isValidVentaItem(data.items[0]) &&
@@ -191,11 +292,12 @@ service cloud.firestore {
           'precioVenta', 'categoria', 'activo', 'disponible', 'pocoStock', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'nombre', 'fotos', 'colores', 'descripcion',
+          'id', 'negocioId', 'nombre', 'fotos', 'colores', 'descripcion',
           'precioVenta', 'categoria', 'activo', 'disponible', 'pocoStock', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.id == productoId &&
+        isValidOptionalNegocioId(data) &&
         data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 120 &&
         data.fotos is list && data.fotos.size() <= 10 &&
         (data.fotos.size() == 0 || (data.fotos[0] is string && data.fotos[0].size() >= 1 && data.fotos[0].size() <= 1000)) &&
@@ -218,10 +320,11 @@ service cloud.firestore {
           'mensajeBienvenida', 'activo', 'ownerId', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'nombreTienda', 'vendedorNombre', 'whatsapp',
+          'id', 'negocioId', 'nombreTienda', 'vendedorNombre', 'whatsapp',
           'mensajeBienvenida', 'activo', 'ownerId', 'updatedAt'
         ]) &&
         data.id == tiendaId &&
+        isValidOptionalNegocioId(data) &&
         data.nombreTienda is string && data.nombreTienda.size() >= 1 && data.nombreTienda.size() <= 120 &&
         data.vendedorNombre is string && data.vendedorNombre.size() >= 1 && data.vendedorNombre.size() <= 120 &&
         data.whatsapp is string && data.whatsapp.size() >= 7 && data.whatsapp.size() <= 18 &&
@@ -240,13 +343,14 @@ service cloud.firestore {
           'vendedorId', 'vendedorNombre', 'fechaCreacionMs', 'fechaActualizacionMs', 'ownerId'
         ]) &&
         data.keys().hasOnly([
-          'id', 'productoId', 'productoNombre', 'cantidad', 'precioUnitario',
+          'id', 'negocioId', 'productoId', 'productoNombre', 'cantidad', 'precioUnitario',
           'totalEncargo', 'montoSena', 'clienteNombre', 'clienteTelefono',
           'origen', 'estado', 'notaConsulta', 'aprobadoAdmin',
           'vendedorId', 'vendedorNombre', 'fechaCreacionMs', 'fechaActualizacionMs', 'ventaId', 'ownerId'
         ]) &&
         isValidId(data.id) &&
         data.id == encargoId &&
+        isValidOptionalNegocioId(data) &&
         isValidId(data.productoId) &&
         data.productoNombre is string && data.productoNombre.size() >= 1 && data.productoNombre.size() <= 120 &&
         data.cantidad is int && data.cantidad >= 1 && data.cantidad <= 100 &&
@@ -268,11 +372,116 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // /plataforma_config/{configId} (Avisos de actualización y bloqueo global)
+    // =========================================================================
+    match /plataforma_config/{configId} {
+      allow get: if isSignedIn() && configId == 'global';
+      allow list: if false;
+      allow create, update: if isSuperUsuario() &&
+        isValidId(configId) &&
+        isValidPlataformaConfig(incoming(), configId) &&
+        incoming().updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // /negocios/{negocioId} (Licencias, cupos de admins/vendedores, bloqueo y offline)
+    // =========================================================================
+    match /negocios/{negocioId} {
+      allow get: if isValidId(negocioId) && isVerifiedUser() && (
+        isSuperUsuario() ||
+        existing().duenoPrincipalEmail == request.auth.token.email ||
+        (hasUsuarioDoc() && getUsuarioData().negocioId == negocioId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperUsuario() ||
+        resource.data.duenoPrincipalEmail == request.auth.token.email
+      );
+
+      allow create: if isSuperUsuario() &&
+        isValidId(negocioId) &&
+        isValidNegocio(incoming(), negocioId);
+
+      allow update: if isVerifiedUser() &&
+        isValidId(negocioId) &&
+        isValidNegocio(incoming(), negocioId) &&
+        incoming().id == existing().id &&
+        incoming().createdAtMs == existing().createdAtMs && (
+          isSuperUsuario() ||
+          (
+            isAdminOfNegocio(negocioId) &&
+            incoming().duenoPrincipalEmail == existing().duenoPrincipalEmail &&
+            incoming().maxAdmins == existing().maxAdmins &&
+            incoming().maxVendedores == existing().maxVendedores &&
+            incoming().diasHabilitados == existing().diasHabilitados &&
+            incoming().fechaInicioMs == existing().fechaInicioMs &&
+            incoming().fechaVencimientoMs == existing().fechaVencimientoMs &&
+            incoming().bloqueado == existing().bloqueado &&
+            incoming().maxHorasOffline == existing().maxHorasOffline &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nombreComercio', 'adminsUtilizados', 'vendedoresUtilizados', 'updatedAtMs'
+            ])
+          )
+        );
+
+      allow delete: if isSuperUsuario() && isValidId(negocioId);
+    }
+
+    // =========================================================================
+    // /miembros_equipo/{miembroId} (Equipo Google habilitado por el dueño)
+    // =========================================================================
+    match /miembros_equipo/{miembroId} {
+      allow get: if isVerifiedUser() && isValidId(miembroId) && (
+        isSuperUsuario() ||
+        existing().email == request.auth.token.email ||
+        isAdminOfNegocio(existing().negocioId)
+      );
+      allow list: if isVerifiedUser() && (
+        isSuperUsuario() ||
+        resource.data.email == request.auth.token.email ||
+        resource.data.invitedByUid == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(miembroId) &&
+        isValidMiembroEquipo(incoming(), miembroId) &&
+        exists(/databases/$(database)/documents/negocios/$(incoming().negocioId)) &&
+        (isAdminOfNegocio(incoming().negocioId) || (isSuperUsuario() && isNegocioPrimaryOwner(incoming().negocioId))) &&
+        incoming().invitedByUid == request.auth.uid;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(miembroId) &&
+        isValidMiembroEquipo(incoming(), miembroId) &&
+        incoming().id == existing().id &&
+        incoming().negocioId == existing().negocioId &&
+        incoming().email == existing().email &&
+        incoming().createdAtMs == existing().createdAtMs && (
+          (
+            (isAdminOfNegocio(existing().negocioId) || (isSuperUsuario() && isNegocioPrimaryOwner(existing().negocioId))) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'nombre', 'rol', 'activo', 'whatsapp', 'updatedAtMs'
+            ])
+          ) ||
+          (
+            existing().email == request.auth.token.email &&
+            incoming().rol == existing().rol &&
+            incoming().activo == existing().activo &&
+            incoming().uid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'updatedAtMs'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(miembroId) &&
+        (isAdminOfNegocio(existing().negocioId) || (isSuperUsuario() && isNegocioPrimaryOwner(existing().negocioId)));
+    }
+
+    // =========================================================================
     // /usuarios/{usuarioId}
     // =========================================================================
     match /usuarios/{usuarioId} {
       allow get: if isSignedIn() && isValidId(usuarioId) && (
-        request.auth.uid == usuarioId || isSuperUsuario()
+        request.auth.uid == usuarioId || isSuperUsuario() || isAdmin()
       );
       allow list: if isSignedIn() && (
         isSuperUsuario() || resource.data.uid == request.auth.uid
@@ -286,7 +495,15 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           (isSuperUsuario() && incoming().rol == 'super_usuario' && incoming().activo == true) ||
-          (!isSuperUsuario() && incoming().rol == 'vendedor' && incoming().activo == true)
+          (
+            !isSuperUsuario() &&
+            incoming().rol == 'admin' &&
+            incoming().activo == true &&
+            'negocioId' in incoming() &&
+            exists(/databases/$(database)/documents/negocios/$(incoming().negocioId)) &&
+            get(/databases/$(database)/documents/negocios/$(incoming().negocioId)).data.duenoPrincipalEmail == request.auth.token.email
+          ) ||
+          (!isSuperUsuario() && incoming().rol == 'vendedor' && incoming().activo == false)
         );
 
       allow update: if isVerifiedUser() &&
@@ -299,12 +516,22 @@ service cloud.firestore {
           (
             isSuperUsuario() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'rol', 'activo', 'nombre', 'photoURL', 'whatsapp', 'catalogoSlug', 'updatedAt'
+              'rol', 'activo', 'negocioId', 'nombre', 'photoURL', 'whatsapp', 'catalogoSlug', 'updatedAt'
             ]) &&
             (
               (existing().email in ['leonelizondo16@gmail.com', 'elizondoleon7@gmail.com'] && incoming().rol == 'super_usuario') ||
               (!(existing().email in ['leonelizondo16@gmail.com', 'elizondoleon7@gmail.com']) && incoming().rol in ['admin', 'vendedor'])
             )
+          ) ||
+          (
+            isAdmin() &&
+            'negocioId' in existing() &&
+            existing().negocioId == getUsuarioData().negocioId &&
+            incoming().negocioId == existing().negocioId &&
+            incoming().rol in ['admin', 'vendedor'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rol', 'activo', 'whatsapp', 'updatedAt'
+            ])
           ) ||
           (
             request.auth.uid == usuarioId &&
@@ -322,18 +549,28 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // /productos/{productoId}
+    // /productos/{productoId} (Private to tenant OR Super Usuario's OWN stores)
     // =========================================================================
     match /productos/{productoId} {
       allow get: if isSignedIn() && isValidId(productoId) && (
-        isAdmin() ||
-        existing().ownerId == request.auth.uid ||
-        (isActiveUsuario() && existing().activo == true)
+        isSuperUsuarioOwnNegocioDoc(existing()) ||
+        (
+          !isSuperUsuario() && (
+            isAdmin() ||
+            existing().ownerId == request.auth.uid ||
+            (isActiveUsuario() && existing().activo == true)
+          )
+        )
       );
       allow list: if isSignedIn() && (
-        isAdmin() ||
-        resource.data.ownerId == request.auth.uid ||
-        resource.data.activo == true
+        isSuperUsuarioOwnNegocioDoc(resource.data) ||
+        (
+          !isSuperUsuario() && (
+            isAdmin() ||
+            resource.data.ownerId == request.auth.uid ||
+            resource.data.activo == true
+          )
+        )
       );
 
       allow create: if isVerifiedUser() &&
@@ -341,8 +578,10 @@ service cloud.firestore {
         isValidProducto(incoming(), productoId) &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          isSuperUsuarioOwnNegocioDoc(incoming())
+        );
 
       allow update: if isVerifiedUser() &&
         isValidId(productoId) &&
@@ -352,7 +591,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           (
-            isAdmin() &&
+            (isAdmin() || isSuperUsuarioOwnNegocioDoc(existing())) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'nombre', 'fotos', 'colores', 'descripcion', 'precioVenta',
               'costoCompra', 'gananciaVendedorFija', 'stock', 'stockMinimo',
@@ -360,6 +599,7 @@ service cloud.firestore {
             ])
           ) ||
           (
+            !isSuperUsuario() &&
             isActiveUsuario() &&
             existing().activo == true &&
             incoming().stock < existing().stock &&
@@ -367,22 +607,35 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isVerifiedUser() && isValidId(productoId) && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(productoId) && (
+        isAdmin() ||
+        isSuperUsuarioOwnNegocioDoc(existing())
+      );
     }
 
     // =========================================================================
-    // /vendedores/{vendedorId}
+    // /vendedores/{vendedorId} (Private to tenant OR Super Usuario's OWN stores)
     // =========================================================================
     match /vendedores/{vendedorId} {
       allow get: if isSignedIn() && isValidId(vendedorId) && (
-        isAdmin() ||
-        existing().ownerId == request.auth.uid ||
-        (isVerifiedUser() && existing().email == request.auth.token.email)
+        isSuperUsuarioOwnNegocioDoc(existing()) ||
+        (
+          !isSuperUsuario() && (
+            isAdmin() ||
+            existing().ownerId == request.auth.uid ||
+            (isVerifiedUser() && existing().email == request.auth.token.email)
+          )
+        )
       );
       allow list: if isSignedIn() && (
-        isAdmin() ||
-        resource.data.ownerId == request.auth.uid ||
-        (isVerifiedUser() && resource.data.email == request.auth.token.email)
+        isSuperUsuarioOwnNegocioDoc(resource.data) ||
+        (
+          !isSuperUsuario() && (
+            isAdmin() ||
+            resource.data.ownerId == request.auth.uid ||
+            (isVerifiedUser() && resource.data.email == request.auth.token.email)
+          )
+        )
       );
 
       allow create: if isVerifiedUser() &&
@@ -390,8 +643,10 @@ service cloud.firestore {
         isValidVendedor(incoming(), vendedorId) &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          isSuperUsuarioOwnNegocioDoc(incoming())
+        );
 
       allow update: if isVerifiedUser() &&
         isValidId(vendedorId) &&
@@ -400,25 +655,38 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        isAdmin() &&
+        (isAdmin() || isSuperUsuarioOwnNegocioDoc(existing())) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'nombre', 'email', 'whatsapp', 'comisionFija', 'activo', 'updatedAt'
         ]);
 
-      allow delete: if isVerifiedUser() && isValidId(vendedorId) && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(vendedorId) && (
+        isAdmin() ||
+        isSuperUsuarioOwnNegocioDoc(existing())
+      );
     }
 
     // =========================================================================
-    // /ventas/{ventaId}
+    // /ventas/{ventaId} (Private to tenant OR Super Usuario's OWN stores)
     // =========================================================================
     match /ventas/{ventaId} {
       allow get: if isSignedIn() && isValidId(ventaId) && (
-        isAdmin() ||
-        existing().ownerId == request.auth.uid
+        isSuperUsuarioOwnNegocioDoc(existing()) ||
+        (
+          !isSuperUsuario() && (
+            isAdmin() ||
+            existing().ownerId == request.auth.uid
+          )
+        )
       );
       allow list: if isSignedIn() && (
-        isAdmin() ||
-        resource.data.ownerId == request.auth.uid
+        isSuperUsuarioOwnNegocioDoc(resource.data) ||
+        (
+          !isSuperUsuario() && (
+            isAdmin() ||
+            resource.data.ownerId == request.auth.uid
+          )
+        )
       );
 
       allow create: if isVerifiedUser() &&
@@ -429,6 +697,7 @@ service cloud.firestore {
         incoming().estado == 'completada' &&
         incoming().anulada == false &&
         incoming().fecha == request.time &&
+        (!isSuperUsuario() || isSuperUsuarioOwnNegocioDoc(incoming())) &&
         (
           exists(/databases/$(database)/documents/vendedores/$(incoming().vendedorId)) ||
           (
@@ -440,7 +709,7 @@ service cloud.firestore {
       allow update: if isVerifiedUser() &&
         isValidId(ventaId) &&
         isValidVenta(incoming(), ventaId) &&
-        isAdmin() &&
+        (isAdmin() || isSuperUsuarioOwnNegocioDoc(existing())) &&
         incoming().id == existing().id &&
         incoming().vendedorId == existing().vendedorId &&
         incoming().ownerId == existing().ownerId &&
@@ -452,7 +721,7 @@ service cloud.firestore {
         incoming().fechaAnulacion == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'anulada', 'fechaAnulacion']);
 
-      allow delete: if isSuperUsuario() && isValidId(ventaId);
+      allow delete: if false;
     }
 
     // =========================================================================
@@ -492,15 +761,16 @@ service cloud.firestore {
     match /catalogo_publico/{productoId} {
       allow get: if isValidId(productoId) && (
         existing().activo == true ||
-        isAdmin()
+        isAdmin() ||
+        isSuperUsuarioOwnNegocioDoc(existing())
       );
-      allow list: if resource.data.activo == true || isAdmin();
+      allow list: if resource.data.activo == true || isAdmin() || isSuperUsuarioOwnNegocioDoc(resource.data);
 
       allow create: if isVerifiedUser() &&
         isValidId(productoId) &&
         isValidCatalogoPublico(incoming(), productoId) &&
         incoming().updatedAt == request.time &&
-        isAdmin();
+        (isAdmin() || isSuperUsuarioOwnNegocioDoc(incoming()));
 
       allow update: if isVerifiedUser() &&
         isValidId(productoId) &&
@@ -508,13 +778,18 @@ service cloud.firestore {
         incoming().id == existing().id &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
+          isSuperUsuarioOwnNegocioDoc(existing()) ||
           (
+            !isSuperUsuario() &&
             isActiveUsuario() &&
             incoming().diff(existing()).affectedKeys().hasOnly(['disponible', 'pocoStock', 'updatedAt'])
           )
         );
 
-      allow delete: if isVerifiedUser() && isValidId(productoId) && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(productoId) && (
+        isAdmin() ||
+        isSuperUsuarioOwnNegocioDoc(existing())
+      );
     }
 
     // =========================================================================
@@ -524,10 +799,12 @@ service cloud.firestore {
       allow get: if isValidId(tiendaId) && (
         existing().activo == true ||
         isAdmin() ||
+        isSuperUsuarioOwnNegocioDoc(existing()) ||
         (isSignedIn() && existing().ownerId == request.auth.uid)
       );
       allow list: if isSignedIn() && (
         isAdmin() ||
+        isSuperUsuarioOwnNegocioDoc(resource.data) ||
         resource.data.ownerId == request.auth.uid
       );
 
@@ -535,7 +812,10 @@ service cloud.firestore {
         isValidId(tiendaId) &&
         isValidTiendaPublica(incoming(), tiendaId) &&
         isActiveUsuario() &&
-        (incoming().ownerId == request.auth.uid || isAdmin()) &&
+        (
+          (!isSuperUsuario() && (incoming().ownerId == request.auth.uid || isAdmin())) ||
+          isSuperUsuarioOwnNegocioDoc(incoming())
+        ) &&
         incoming().updatedAt == request.time;
 
       allow update: if isVerifiedUser() &&
@@ -544,7 +824,9 @@ service cloud.firestore {
         incoming().id == existing().id &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
+          isSuperUsuarioOwnNegocioDoc(existing()) ||
           (
+            !isSuperUsuario() &&
             isActiveUsuario() &&
             existing().ownerId == request.auth.uid &&
             incoming().ownerId == existing().ownerId
@@ -552,25 +834,38 @@ service cloud.firestore {
         );
 
       allow delete: if isVerifiedUser() &&
-        isValidId(tiendaId) &&
-        (isAdmin() || existing().ownerId == request.auth.uid);
+        isValidId(tiendaId) && (
+          isAdmin() ||
+          isSuperUsuarioOwnNegocioDoc(existing()) ||
+          (!isSuperUsuario() && existing().ownerId == request.auth.uid)
+        );
     }
 
     // =========================================================================
-    // /encargos/{encargoId} (Encargos y Señas entre Vendedor y Admin)
+    // /encargos/{encargoId} (Private to tenant OR Super Usuario's OWN stores)
     // =========================================================================
     match /encargos/{encargoId} {
       allow get: if isSignedIn() && isValidId(encargoId) && (
-        isAdmin() ||
-        existing().ownerId == request.auth.uid ||
-        existing().vendedorId == request.auth.uid ||
-        (isActiveUsuario() && existing().origen == 'catalogo')
+        isSuperUsuarioOwnNegocioDoc(existing()) ||
+        (
+          !isSuperUsuario() && (
+            isAdmin() ||
+            existing().ownerId == request.auth.uid ||
+            existing().vendedorId == request.auth.uid ||
+            (isActiveUsuario() && existing().origen == 'catalogo')
+          )
+        )
       );
       allow list: if isSignedIn() && (
-        isAdmin() ||
-        resource.data.ownerId == request.auth.uid ||
-        resource.data.vendedorId == request.auth.uid ||
-        resource.data.origen == 'catalogo'
+        isSuperUsuarioOwnNegocioDoc(resource.data) ||
+        (
+          !isSuperUsuario() && (
+            isAdmin() ||
+            resource.data.ownerId == request.auth.uid ||
+            resource.data.vendedorId == request.auth.uid ||
+            resource.data.origen == 'catalogo'
+          )
+        )
       );
 
       allow create: if isValidId(encargoId) &&
@@ -579,7 +874,8 @@ service cloud.firestore {
           (
             isVerifiedUser() &&
             isActiveUsuario() &&
-            incoming().ownerId == request.auth.uid
+            incoming().ownerId == request.auth.uid &&
+            (!isSuperUsuario() || isSuperUsuarioOwnNegocioDoc(incoming()))
           ) ||
           (
             incoming().origen == 'catalogo' &&
@@ -597,13 +893,14 @@ service cloud.firestore {
         incoming().productoId == existing().productoId &&
         incoming().fechaCreacionMs == existing().fechaCreacionMs && (
           (
-            isAdmin() &&
+            (isAdmin() || isSuperUsuarioOwnNegocioDoc(existing())) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'montoSena', 'estado', 'notaConsulta', 'aprobadoAdmin',
               'vendedorId', 'vendedorNombre', 'fechaActualizacionMs', 'ventaId'
             ])
           ) ||
           (
+            !isSuperUsuario() &&
             isActiveUsuario() &&
             existing().estado != 'completado' &&
             existing().estado != 'cancelado' &&
@@ -615,7 +912,10 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isVerifiedUser() && isValidId(encargoId) && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(encargoId) && (
+        isAdmin() ||
+        isSuperUsuarioOwnNegocioDoc(existing())
+      );
     }
   }
 }

@@ -133,6 +133,11 @@ export function KazitaEncargosView({
     };
   }, [encargos]);
 
+  const prodMap = useMemo(
+    () => new Map(productos.map((p) => [p.id, p])),
+    [productos]
+  );
+
   const filteredEncargos = useMemo(() => {
     if (filterEstado === 'todos') return encargos;
     return encargos.filter((e) => e.estado === filterEstado);
@@ -289,14 +294,25 @@ export function KazitaEncargosView({
             const meta = ESTADO_META[enc.estado];
             const saldo = Math.max(0, enc.totalEncargo - enc.montoSena);
             const waDigits = normalizeWhatsappDigits(enc.clienteTelefono);
+            const prod = prodMap.get(enc.productoId);
+            const isActiveEncargo =
+              enc.estado !== 'completado' && enc.estado !== 'cancelado';
+            const isRestocked = isActiveEncargo && Boolean(prod && prod.stock > 0);
             const waMsg = encodeURIComponent(
               `Hola ${enc.clienteNombre}, te escribimos de ${storeName} por tu encargo de ${enc.cantidad}x ${enc.productoNombre}.`
+            );
+            const restockMsg = encodeURIComponent(
+              `Hola ${enc.clienteNombre}, ¡buenas noticias de ${storeName}! Ya ingresó nuevamente stock de ${enc.productoNombre} (pediste ${enc.cantidad} u.). Escríbenos para coordinar el retiro o entrega.`
             );
 
             return (
               <article
                 key={enc.id}
-                className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-5 flex flex-col justify-between gap-4"
+                className={`bg-white dark:bg-[#0E1E19] rounded-3xl p-5 flex flex-col justify-between gap-4 border ${
+                  isRestocked
+                    ? 'border-emerald-400 dark:border-emerald-600/80 ring-1 ring-emerald-500/20'
+                    : 'border-slate-200 dark:border-emerald-900/60'
+                }`}
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -389,6 +405,28 @@ export function KazitaEncargosView({
                       {enc.notaConsulta || 'Sin notas adicionales.'}
                     </p>
                   </div>
+
+                  {isRestocked && prod && (
+                    <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                      <div className="text-emerald-900 dark:text-emerald-100">
+                        <span className="font-bold">¡Stock disponible ({prod.stock} uds.)!</span>{' '}
+                        <span className="text-emerald-800/90 dark:text-emerald-200/90">
+                          Ya puedes avisar al cliente para entregar su encargo.
+                        </span>
+                      </div>
+                      {waDigits.length >= 7 && (
+                        <a
+                          href={`https://wa.me/${waDigits}?text=${restockMsg}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#064E3B] hover:bg-[#053D2E] text-white rounded-xl transition-colors shrink-0"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 text-[#F97316]" />
+                          <span>Avisar reposición por WhatsApp</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Action Bar */}

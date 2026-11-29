@@ -1,35 +1,75 @@
 import { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
+  ArrowLeft,
   ClipboardList,
-  Eye,
-  EyeOff,
+  Clock,
   Globe,
   LayoutDashboard,
+  LogOut,
   Menu,
   Package,
   Settings,
-  ShieldCheck,
   ShoppingBag,
-  UserCheck,
   Users,
+  WifiOff,
   X,
 } from 'lucide-react';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import { auth, signInWithGoogle, signOutUser, testConnection } from './firebase';
 import { useTheme } from './hooks/useTheme';
+import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { useKazitaStore } from './services/kazitaStore';
 import { normalizeCatalogoSlug } from './services/firestoreService';
-import type { KazitaRole, KazitaTab } from './types';
+import {
+  DEFAULT_PLATAFORMA_CONFIG,
+  deleteNegocio,
+  getDaysRemaining,
+  getOfflineWatchdogStatus,
+  isUpdateRequired,
+  loadDemoGovernance,
+  recordLastOnlineSync,
+  removeMiembroEquipo,
+  resolveGoogleUserWorkspace,
+  saveDemoGovernance,
+  saveMiembroEquipoWithQuota,
+  saveNegocio,
+  savePlataformaConfig,
+  subscribeMiembrosEquipo,
+  subscribeNegocioById,
+  subscribeNegocios,
+  subscribePlataformaConfig,
+  type DemoGovernanceSnapshot,
+  type SaveNegocioInput,
+} from './services/kazitaGovernanceService';
+import type {
+  KazitaDemoRole,
+  KazitaRole,
+  KazitaTab,
+  MiembroEquipo,
+  Negocio,
+  PlataformaConfig,
+  SuperUsuarioSection,
+  Usuario,
+} from './types';
+import { KAZITA_APP_VERSION } from './types';
+import { AuthGate } from './components/AuthGate';
 import { KazitaLogo } from './components/KazitaLogo';
 import { ThemeToggle } from './components/ThemeToggle';
-import { SellerPinModal } from './components/SellerPinModal';
 import { KazitaResumenView } from './components/KazitaResumenView';
 import { KazitaStockView } from './components/KazitaStockView';
 import { KazitaNuevaVentaView } from './components/KazitaNuevaVentaView';
 import { KazitaEncargosView } from './components/KazitaEncargosView';
 import { KazitaCatalogoVivoView } from './components/KazitaCatalogoVivoView';
-import { KazitaVendedoresView } from './components/KazitaVendedoresView';
 import { KazitaAjustesView } from './components/KazitaAjustesView';
+import { KazitaSuperAdminView } from './components/KazitaSuperAdminView';
+import { KazitaOwnerTeamView } from './components/KazitaOwnerTeamView';
+import { KazitaDownloadPage } from './components/KazitaDownloadPage';
+import {
+  KazitaBlockedScreen,
+  KazitaOwnerExpiryNotice,
+  KazitaUpdateBanner,
+  type AccessLockReason,
+} from './components/KazitaAccessGuards';
 
 function parsePublicCatalogSlugFromLocation(): string | null {
   if (typeof window === 'undefined') return null;
@@ -47,6 +87,16 @@ function parsePublicCatalogSlugFromLocation(): string | null {
     return normalizeCatalogoSlug(qSlug) || 'almacen-el-paso';
   }
   return null;
+}
+
+function parseDownloadRouteFromLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const { pathname, search } = window.location;
+  if (pathname === '/descargar' || pathname === '/descargar/') {
+    return true;
+  }
+  const params = new URLSearchParams(search);
+  return params.get('descargar') === '1';
 }
 
 interface KazitaNavItem {
@@ -95,7 +145,7 @@ const NAV_ITEMS: KazitaNavItem[] = [
   },
   {
     id: 'vendedores',
-    label: 'Equipo Vendedores',
+    label: 'Equipo y Cupos',
     shortLabel: 'Equipo',
     icon: Users,
     roles: ['admin'],
@@ -111,37 +161,207 @@ const NAV_ITEMS: KazitaNavItem[] = [
 
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
-  const store = useKazitaStore();
+  const { isOnline } = useNetworkStatus();
 
+  // Firebase Auth & Real Governance State
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [liveUsuario, setLiveUsuario] = useState<Usuario | null>(null);
+  const [liveNegocio, setLiveNegocio] = useState<Negocio | null>(null);
+  const [pendingActivation, setPendingActivation] = useState(false);
+  const [liveNegociosList, setLiveNegociosList] = useState<Negocio[]>([]);
+  const [liveMiembros, setLiveMiembros] = useState<MiembroEquipo[]>([]);
+  const [livePlataformaConfig, setLivePlataformaConfig] = useState<PlataformaConfig>(
+    DEFAULT_PLATAFORMA_CONFIG
+  );
+  const [workspaceRetryNonce, setWorkspaceRetryNonce] = useState(0);
+
+  // Local Demo Sandbox State (only when user clicks a demo role on AuthGate)
+  const [demoMode, setDemoMode] = useState(false);
+  const [demoRole, setDemoRole] = useState<KazitaDemoRole>('super_usuario');
+  const [demoGov, setDemoGov] = useState<DemoGovernanceSnapshot>(() => loadDemoGovernance());
+
+  // Super Usuario dual workspace state
+  const [superSection, setSuperSection] = useState<SuperUsuarioSection>('licencias');
+  const [activeOwnStore, setActiveOwnStore] = useState<Negocio | null>(null);
+
+  const isAuthenticatedMode = Boolean(firebaseUser);
+  const effectiveSuperUsuario = isAuthenticatedMode
+    ? liveUsuario?.rol === 'super_usuario'
+    : demoMode && demoRole === 'super_usuario';
+
+  const resolvedOwnStore = useMemo(() => {
+    if (!activeOwnStore) return null;
+    const pool = isAuthenticatedMode ? liveNegociosList : demoGov.negocios;
+    return pool.find((n) => n.id === activeOwnStore.id) || activeOwnStore;
+  }, [activeOwnStore, isAuthenticatedMode, liveNegociosList, demoGov.negocios]);
+
+  const activeStoreId =
+    effectiveSuperUsuario && resolvedOwnStore
+      ? resolvedOwnStore.id
+      : isAuthenticatedMode && liveNegocio
+        ? liveNegocio.id
+        : demoGov.negocios[0]?.id || 'neg_almacen_el_paso';
+
+  const activeStoreNameOverride =
+    effectiveSuperUsuario && resolvedOwnStore
+      ? resolvedOwnStore.nombreComercio
+      : isAuthenticatedMode && liveNegocio
+        ? liveNegocio.nombreComercio
+        : demoGov.negocios[0]?.nombreComercio;
+
+  const store = useKazitaStore(activeStoreId, activeStoreNameOverride);
+
+  // Navigation & UI state
   const [activeTab, setActiveTab] = useState<KazitaTab>('resumen');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [pinModalOpen, setPinModalOpen] = useState(false);
   const [openNewProductOnStock, setOpenNewProductOnStock] = useState(false);
   const [preselectEncargoProdId, setPreselectEncargoProdId] = useState<string | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [expiryNoticeDismissed, setExpiryNoticeDismissed] = useState(false);
+  const [simulatedOfflineHours, setSimulatedOfflineHours] = useState<number | null>(null);
 
   const [publicCatalogSlug, setPublicCatalogSlug] = useState<string | null>(() =>
     parsePublicCatalogSlugFromLocation()
   );
-
-  // Optional Firebase Auth state (non-blocking)
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [downloadPageOpen, setDownloadPageOpen] = useState<boolean>(() =>
+    parseDownloadRouteFromLocation()
+  );
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (u) => {
-      setFirebaseUser(u);
-    });
-    return () => unsub();
-  }, []);
+    saveDemoGovernance(demoGov);
+  }, [demoGov]);
+
+  // Sync offline watchdog whenever online
+  useEffect(() => {
+    if (isOnline) {
+      recordLastOnlineSync();
+      void testConnection().then((ok) => {
+        if (ok) recordLastOnlineSync();
+      });
+    }
+  }, [isOnline]);
 
   useEffect(() => {
     const onPopState = () => {
       setPublicCatalogSlug(parsePublicCatalogSlugFromLocation());
+      setDownloadPageOpen(parseDownloadRouteFromLocation());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  // Listen to Firebase Auth + resolve Google Workspace
+  useEffect(() => {
+    let active = true;
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      if (!active) return;
+      setFirebaseUser(u);
+      if (!u) {
+        setLiveUsuario(null);
+        setLiveNegocio(null);
+        setPendingActivation(false);
+        setLiveNegociosList([]);
+        setLiveMiembros([]);
+        setAuthReady(true);
+        return;
+      }
+
+      setDemoMode(false);
+      setAuthBusy(true);
+      setAuthError(null);
+      try {
+        const res = await resolveGoogleUserWorkspace({
+          uid: u.uid,
+          email: u.email,
+          displayName: u.displayName,
+          photoURL: u.photoURL,
+        });
+        if (!active) return;
+        setLiveUsuario(res.usuario);
+        setLiveNegocio(res.negocio);
+        setPendingActivation(res.pendingActivation);
+        if (res.usuario.rol === 'vendedor') {
+          store.setRole('vendedor');
+        } else if (res.usuario.rol === 'admin') {
+          store.setRole('admin');
+        }
+        recordLastOnlineSync();
+      } catch (err) {
+        if (!active) return;
+        setAuthError(err instanceof Error ? err.message : 'Error verificando tu acceso con Google.');
+      } finally {
+        if (active) {
+          setAuthBusy(false);
+          setAuthReady(true);
+        }
+      }
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [workspaceRetryNonce, store.setRole]);
+
+  // Subscribe to global platform update policy when signed in
+  useEffect(() => {
+    if (!firebaseUser) return;
+    return subscribePlataformaConfig((cfg) => {
+      setLivePlataformaConfig(cfg);
+    });
+  }, [firebaseUser]);
+
+  // Subscribe to Negocios list ONLY for Super Usuario (Zero-Knowledge: NO products/sales/costs!)
+  useEffect(() => {
+    if (!firebaseUser || liveUsuario?.rol !== 'super_usuario') {
+      setLiveNegociosList([]);
+      return;
+    }
+    return subscribeNegocios(
+      (list) => setLiveNegociosList(list),
+      (err) => setAuthError(err.message)
+    );
+  }, [firebaseUser, liveUsuario?.rol]);
+
+  // Subscribe to own Negocio license & team members for Business Owner / Seller OR Super Usuario Own Store
+  useEffect(() => {
+    if (!firebaseUser || !liveUsuario) return;
+    const isSuperOwnStore = liveUsuario.rol === 'super_usuario' && Boolean(resolvedOwnStore);
+    const targetNegocioId = isSuperOwnStore ? resolvedOwnStore?.id : liveUsuario.negocioId;
+    if (!targetNegocioId) return;
+    if (liveUsuario.rol === 'super_usuario' && !isSuperOwnStore) return;
+
+    const unsubNeg = subscribeNegocioById(targetNegocioId, (neg) => {
+      if (neg && !isSuperOwnStore) {
+        setLiveNegocio(neg);
+        if (neg.nombreComercio && neg.nombreComercio !== store.config.nombreComercio) {
+          store.updateStoreConfig({ nombreComercio: neg.nombreComercio });
+        }
+      }
+    });
+
+    let unsubMem: (() => void) | undefined;
+    if (liveUsuario.rol === 'admin' || isSuperOwnStore) {
+      unsubMem = subscribeMiembrosEquipo(
+        targetNegocioId,
+        (list) => setLiveMiembros(list),
+        (err) => setAuthError(err.message)
+      );
+    }
+    return () => {
+      unsubNeg();
+      if (unsubMem) unsubMem();
+    };
+  }, [
+    firebaseUser,
+    liveUsuario,
+    resolvedOwnStore,
+    store.config.nombreComercio,
+    store.updateStoreConfig,
+  ]);
 
   const openFullScreenCatalog = () => {
     const cleanSlug = normalizeCatalogoSlug(store.config.slug) || 'almacen-el-paso';
@@ -152,6 +372,16 @@ export default function App() {
   const exitFullScreenCatalog = () => {
     window.history.pushState(null, '', '/');
     setPublicCatalogSlug(null);
+  };
+
+  const openDownloadPage = () => {
+    window.history.pushState(null, '', '/descargar');
+    setDownloadPageOpen(true);
+  };
+
+  const exitDownloadPage = () => {
+    window.history.pushState(null, '', '/');
+    setDownloadPageOpen(false);
   };
 
   const handleSignInGoogle = async () => {
@@ -170,12 +400,159 @@ export default function App() {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      await signOutUser();
+      if (firebaseUser) {
+        await signOutUser();
+      }
+      setDemoMode(false);
+      setActiveOwnStore(null);
+      setSuperSection('licencias');
+      setExpiryNoticeDismissed(false);
+      setSimulatedOfflineHours(null);
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'No se pudo cerrar sesión.');
     } finally {
       setAuthBusy(false);
     }
+  };
+
+  // Demo Governance Handlers
+  const handleDemoSaveNegocio = (input: SaveNegocioInput) => {
+    const now = Date.now();
+    const id = input.id || `neg_${now.toString(36)}`;
+    const maxAdmins = Math.max(1, Math.floor(input.maxAdmins));
+    const maxVendedores = Math.max(0, Math.floor(input.maxVendedores));
+    const dias = Math.max(0, Math.floor(input.diasHabilitados));
+    const fechaInicioMs = input.fechaInicioMs || now;
+    const fechaVencimientoMs = input.fechaVencimientoMs ?? fechaInicioMs + dias * 86_400_000;
+
+    const nextNeg: Negocio = {
+      id,
+      nombreComercio: input.nombreComercio || 'Comercio Kazita',
+      duenoPrincipalEmail: input.duenoPrincipalEmail.toLowerCase(),
+      esTiendaPropiaSuperUsuario: Boolean(input.esTiendaPropiaSuperUsuario),
+      maxAdmins,
+      maxVendedores,
+      adminsUtilizados: Math.min(maxAdmins, input.adminsUtilizados ?? 1),
+      vendedoresUtilizados: Math.min(maxVendedores, input.vendedoresUtilizados ?? 0),
+      diasHabilitados: dias,
+      fechaInicioMs,
+      fechaVencimientoMs,
+      bloqueado: Boolean(input.bloqueado),
+      motivoBloqueo: input.motivoBloqueo || '',
+      maxHorasOffline: Math.max(1, input.maxHorasOffline || 24),
+      createdAtMs: input.createdAtMs || now,
+      updatedAtMs: now,
+    };
+
+    setDemoGov((prev) => {
+      const exists = prev.negocios.some((n) => n.id === id);
+      const nextNegocios = exists
+        ? prev.negocios.map((n) => (n.id === id ? nextNeg : n))
+        : [nextNeg, ...prev.negocios];
+      return { ...prev, negocios: nextNegocios };
+    });
+  };
+
+  const handleDemoDeleteNegocio = (negocioId: string) => {
+    setDemoGov((prev) => ({
+      ...prev,
+      negocios: prev.negocios.filter((n) => n.id !== negocioId),
+      miembros: prev.miembros.filter((m) => m.negocioId !== negocioId),
+    }));
+  };
+
+  const handleDemoSavePlataformaConfig = (
+    patch: Omit<PlataformaConfig, 'id' | 'updatedBy' | 'updatedAtMs'>
+  ) => {
+    setDemoGov((prev) => ({
+      ...prev,
+      plataformaConfig: {
+        ...patch,
+        id: 'global',
+        updatedBy: 'super_usuario_demo',
+        updatedAtMs: Date.now(),
+      },
+    }));
+  };
+
+  const handleDemoSaveMiembro = (input: {
+    id?: string;
+    email: string;
+    nombre: string;
+    rol: 'admin' | 'vendedor';
+    activo: boolean;
+    whatsapp?: string;
+  }) => {
+    const targetNeg =
+      demoGov.negocios.find((n) => n.id === activeStoreId) || demoGov.negocios[0];
+    if (!targetNeg) return;
+    const now = Date.now();
+    const id = input.id || `mem_${now.toString(36)}`;
+    const negMembers = demoGov.miembros.filter((m) => m.negocioId === targetNeg.id && m.id !== id && m.activo);
+    const nextAdmins =
+      negMembers.filter((m) => m.rol === 'admin').length + (input.activo && input.rol === 'admin' ? 1 : 0);
+    const nextVendedores =
+      negMembers.filter((m) => m.rol === 'vendedor').length +
+      (input.activo && input.rol === 'vendedor' ? 1 : 0);
+
+    if (nextAdmins > targetNeg.maxAdmins) {
+      throw new Error(
+        `Límite alcanzado: tu negocio tiene habilitados hasta ${targetNeg.maxAdmins} administrador(es). Solicita ampliar el cupo al Super Usuario.`
+      );
+    }
+    if (nextVendedores > targetNeg.maxVendedores) {
+      throw new Error(
+        `Límite alcanzado: tu negocio tiene habilitados hasta ${targetNeg.maxVendedores} vendedor(es). Solicita ampliar el cupo al Super Usuario.`
+      );
+    }
+
+    const saved: MiembroEquipo = {
+      id,
+      negocioId: targetNeg.id,
+      email: input.email.toLowerCase(),
+      nombre: input.nombre,
+      rol: input.rol,
+      activo: input.activo,
+      whatsapp: input.whatsapp,
+      invitedByUid: 'demo_owner',
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+
+    setDemoGov((prev) => {
+      const exists = prev.miembros.some((m) => m.id === id);
+      return {
+        ...prev,
+        miembros: exists
+          ? prev.miembros.map((m) => (m.id === id ? saved : m))
+          : [...prev.miembros, saved],
+        negocios: prev.negocios.map((n) =>
+          n.id === targetNeg.id
+            ? { ...n, adminsUtilizados: nextAdmins, vendedoresUtilizados: nextVendedores }
+            : n
+        ),
+      };
+    });
+  };
+
+  const handleDemoRemoveMiembro = (miembro: MiembroEquipo) => {
+    setDemoGov((prev) => {
+      const remaining = prev.miembros.filter((m) => m.id !== miembro.id);
+      const negActive = remaining.filter((m) => m.negocioId === miembro.negocioId && m.activo);
+      return {
+        ...prev,
+        miembros: remaining,
+        negocios: prev.negocios.map((n) =>
+          n.id === miembro.negocioId
+            ? {
+                ...n,
+                adminsUtilizados: Math.max(1, negActive.filter((m) => m.rol === 'admin').length),
+                vendedoresUtilizados: negActive.filter((m) => m.rol === 'vendedor').length,
+              }
+            : n
+        ),
+      };
+    });
   };
 
   const activeVendedor = useMemo(
@@ -186,42 +563,13 @@ export default function App() {
     [store.vendedores, store.activeVendedorId]
   );
 
-  const visibleNavItems = useMemo(
-    () => NAV_ITEMS.filter((item) => item.roles.includes(store.role)),
-    [store.role]
-  );
-
-  const mobileBottomNavItems = useMemo(
-    () =>
-      visibleNavItems.filter((item) =>
-        ['resumen', 'productos', 'nueva_venta', 'encargos', 'catalogo'].includes(item.id)
-      ),
-    [visibleNavItems]
-  );
-
-  const activeEncargosCount = useMemo(
-    () =>
-      store.encargos.filter((e) => e.estado !== 'completado' && e.estado !== 'cancelado')
-        .length,
-    [store.encargos]
-  );
-
-  const stockAlertsCount = useMemo(
-    () => store.productos.filter((p) => p.activo && p.stock <= p.stockMinimo).length,
-    [store.productos]
-  );
-
-  useEffect(() => {
-    if (!visibleNavItems.some((item) => item.id === activeTab)) {
-      setActiveTab('resumen');
-    }
-  }, [visibleNavItems, activeTab]);
-
+  // Public Client Catalog Direct Route (/c/:slug)
   if (publicCatalogSlug) {
     return (
       <KazitaCatalogoVivoView
         config={store.config}
         productos={store.productos}
+        vendedores={store.vendedores}
         isDark={isDark}
         onToggleTheme={toggleTheme}
         onRegistrarVenta={store.registrarVenta}
@@ -236,7 +584,223 @@ export default function App() {
     );
   }
 
-  const isAdmin = store.role === 'admin';
+  // User-facing APK Download Route (/descargar)
+  if (downloadPageOpen) {
+    return (
+      <KazitaDownloadPage
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+        onBack={exitDownloadPage}
+      />
+    );
+  }
+
+  // Initial Auth Loading
+  if (!authReady || (firebaseUser && authBusy && !liveUsuario)) {
+    return (
+      <div className="min-h-screen bg-[#E5E7EB] dark:bg-[#071310] flex items-center justify-center p-6">
+        <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl px-7 py-6 flex items-center gap-4 shadow-sm">
+          <div className="w-5 h-5 border-2 border-[#064E3B] dark:border-emerald-400 border-t-transparent rounded-full animate-spin shrink-0" />
+          <div className="space-y-0.5">
+            <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              Iniciando kazita
+            </div>
+            <div className="text-xs text-[#475569] dark:text-slate-400">
+              Validando cuenta Google, licencia y sincronización...
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Require Google Sign-In unless user explicitly chose a Demo Role on AuthGate
+  if (!firebaseUser && !demoMode) {
+    return (
+      <AuthGate
+        onOpenDownloadPage={openDownloadPage}
+        onEnterDemoRole={(selectedRole) => {
+          setDemoMode(true);
+          setDemoRole(selectedRole);
+          setActiveOwnStore(null);
+          setSuperSection('licencias');
+          setActiveTab('resumen');
+          if (selectedRole === 'admin' || selectedRole === 'vendedor') {
+            store.setRole(selectedRole);
+          }
+        }}
+      />
+    );
+  }
+
+  // Determine effective role, negocio, and platform config (strict isolation, no cross-role switching)
+  const isSuperOwnStoreMode = effectiveSuperUsuario && Boolean(resolvedOwnStore);
+  const effectiveBusinessRole: KazitaRole = isSuperOwnStoreMode
+    ? 'admin'
+    : isAuthenticatedMode
+      ? liveUsuario?.rol === 'admin'
+        ? 'admin'
+        : 'vendedor'
+      : demoRole === 'admin'
+        ? 'admin'
+        : 'vendedor';
+
+  const activeNegocio: Negocio | null = isSuperOwnStoreMode
+    ? resolvedOwnStore
+    : isAuthenticatedMode
+      ? liveNegocio
+      : demoGov.negocios[0] || null;
+  const activePlataformaConfig: PlataformaConfig = isAuthenticatedMode
+    ? livePlataformaConfig
+    : demoGov.plataformaConfig;
+  const activeMiembros: MiembroEquipo[] = isAuthenticatedMode
+    ? liveMiembros
+    : demoGov.miembros.filter((m) => m.negocioId === (activeNegocio?.id || ''));
+
+  const offlineStatus = getOfflineWatchdogStatus({
+    isOnline,
+    maxHorasOffline: activeNegocio?.maxHorasOffline ?? 24,
+    simulatedOfflineHours,
+  });
+
+  // Evaluate Access Locks for Business Owners & Sellers (NEVER blocks Super Usuario)
+  let lockReason: AccessLockReason | null = null;
+  if (!effectiveSuperUsuario) {
+    if (isAuthenticatedMode && (pendingActivation || !activeNegocio || !liveUsuario?.activo)) {
+      lockReason = 'pending_activation';
+    } else if (isUpdateRequired(activePlataformaConfig)) {
+      lockReason = 'update_required';
+    } else if (activeNegocio?.bloqueado) {
+      lockReason = 'account_blocked';
+    } else if (activeNegocio && getDaysRemaining(activeNegocio.fechaVencimientoMs) <= 0) {
+      lockReason = 'license_expired';
+    } else if (offlineStatus.expired) {
+      lockReason = 'offline_expired';
+    }
+  }
+
+  if (lockReason) {
+    return (
+      <KazitaBlockedScreen
+        reason={lockReason}
+        userEmail={firebaseUser?.email}
+        negocio={activeNegocio}
+        plataformaConfig={activePlataformaConfig}
+        offlineHours={offlineStatus.elapsedHours}
+        onRetryConnection={() => {
+          setSimulatedOfflineHours(null);
+          if (isAuthenticatedMode) {
+            setWorkspaceRetryNonce((n) => n + 1);
+          } else {
+            window.location.reload();
+          }
+        }}
+        onSignOut={() => {
+          if (demoMode) {
+            setDemoRole('super_usuario');
+            setSimulatedOfflineHours(null);
+          } else {
+            void handleSignOutGoogle();
+          }
+        }}
+      />
+    );
+  }
+
+  // =========================================================================
+  // 1. SUPER USUARIO CONSOLE (STRICT ZERO-KNOWLEDGE + OWN STORES SEPARATED)
+  // =========================================================================
+  if (effectiveSuperUsuario && !isSuperOwnStoreMode) {
+    return (
+      <div className="min-h-screen bg-[#E5E7EB] dark:bg-[#071310] text-slate-900 dark:text-slate-100">
+        <header className="sticky top-0 z-30 bg-[#064E3B] dark:bg-[#052920] text-white border-b border-white/12 px-4 sm:px-8 py-3">
+          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <KazitaLogo size="md" variant="inverted" />
+              <span className="text-emerald-200/70 hidden sm:inline">·</span>
+              <span className="text-xs font-bold text-emerald-100 hidden sm:inline">
+                Super Usuario (Privacidad Cero-Conocimiento)
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <ThemeToggle
+                isDark={isDark}
+                onToggle={toggleTheme}
+                className="!bg-white/10 !border-white/15 !text-white hover:!bg-white/20"
+              />
+
+              <button
+                type="button"
+                onClick={() => void handleSignOutGoogle()}
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white/12 hover:bg-white/20 text-white rounded-xl cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{demoMode ? 'Salir Demo' : 'Cerrar sesión'}</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="max-w-7xl mx-auto p-4 sm:p-8">
+          <KazitaSuperAdminView
+            section={superSection}
+            onChangeSection={setSuperSection}
+            superEmail={firebaseUser?.email || 'elizondoleon7@gmail.com'}
+            negocios={isAuthenticatedMode ? liveNegociosList : demoGov.negocios}
+            plataformaConfig={activePlataformaConfig}
+            onSaveNegocio={async (input) => {
+              if (isAuthenticatedMode) {
+                await saveNegocio(input);
+              } else {
+                handleDemoSaveNegocio(input);
+              }
+            }}
+            onDeleteNegocio={async (id) => {
+              if (isAuthenticatedMode) {
+                await deleteNegocio(id);
+              } else {
+                handleDemoDeleteNegocio(id);
+              }
+            }}
+            onSavePlataformaConfig={async (patch) => {
+              if (isAuthenticatedMode && firebaseUser) {
+                await savePlataformaConfig(firebaseUser.uid, patch);
+              } else {
+                handleDemoSavePlataformaConfig(patch);
+              }
+            }}
+            onEnterOwnStore={(ownStore) => {
+              setActiveOwnStore(ownStore);
+              store.setRole('admin');
+              setActiveTab('resumen');
+            }}
+          />
+        </main>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 2. BUSINESS WORKSPACE (DUEÑO / ADMIN & VENDEDOR)
+  // =========================================================================
+  const isAdmin = effectiveBusinessRole === 'admin';
+  const visibleNavItems = NAV_ITEMS.filter((item) =>
+    item.roles.includes(effectiveBusinessRole)
+  );
+  const mobileBottomNavItems = visibleNavItems.filter((item) =>
+    ['resumen', 'productos', 'nueva_venta', 'encargos', 'catalogo'].includes(item.id)
+  );
+
+  const activeEncargosCount = store.encargos.filter(
+    (e) => e.estado !== 'completado' && e.estado !== 'cancelado'
+  ).length;
+  const stockAlertsCount = store.productos.filter(
+    (p) => p.activo && p.stock <= p.stockMinimo
+  ).length;
+
+  const storeDisplayName =
+    activeNegocio?.nombreComercio || store.config.nombreComercio;
 
   const renderDrawerLinks = (closeMobile?: boolean) => (
     <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Navegación principal">
@@ -293,7 +857,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#E5E7EB] dark:bg-[#071310] flex text-slate-900 dark:text-slate-100">
-      {/* Desktop Deep Emerald (#064E3B) Navigation Drawer */}
+      {/* Desktop Deep Emerald (#064E3B) Sidebar */}
       <aside className="hidden lg:flex lg:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-[#064E3B] dark:bg-[#052920] text-white border-r border-emerald-950/30 z-30">
         <div className="h-16 px-5 flex items-center justify-between border-b border-white/12">
           <KazitaLogo size="md" variant="inverted" />
@@ -304,56 +868,58 @@ export default function App() {
           />
         </div>
 
-        {/* Editable Store Name Pill inside Sidebar */}
         <div className="px-4 pt-4">
           <div className="bg-white/10 border border-white/12 rounded-2xl px-3.5 py-2.5 space-y-0.5">
             <div className="text-[10px] uppercase tracking-wider font-semibold text-emerald-200/80">
               Comercio activo
             </div>
             <div className="text-sm font-bold text-white truncate">
-              {store.config.nombreComercio}
+              {storeDisplayName}
             </div>
+            {activeNegocio && (
+              <div className="text-[11px] text-emerald-200/90 font-mono">
+                {getDaysRemaining(activeNegocio.fechaVencimientoMs)}d licencia ·{' '}
+                {activeNegocio.maxHorasOffline}h offline
+              </div>
+            )}
           </div>
         </div>
 
         {renderDrawerLinks(false)}
 
-        {/* Role & Counter Mode Status Footer */}
-        <div className="p-4 border-t border-white/12 space-y-3 bg-black/15">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-emerald-200">Rol simulado</span>
-            <span className="font-bold text-white">
-              {isAdmin ? 'Dueño / Admin' : 'Vendedor'}
-            </span>
-          </div>
+        <div className="p-4 border-t border-white/12 space-y-2.5 bg-black/15">
+          {firebaseUser && (
+            <div className="text-xs text-emerald-100 truncate">
+              {firebaseUser.email}
+            </div>
+          )}
 
-          {!isAdmin && (
+          {isSuperOwnStoreMode && (
             <button
               type="button"
-              onClick={() =>
-                store.sellerPrivacyUnlocked
-                  ? store.lockSellerPrivacy()
-                  : setPinModalOpen(true)
-              }
-              className="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold bg-white/12 hover:bg-white/20 text-white rounded-xl cursor-pointer"
+              onClick={() => {
+                setActiveOwnStore(null);
+                setSuperSection('mis_tiendas');
+              }}
+              className="w-full min-h-[40px] flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl cursor-pointer"
             >
-              {store.sellerPrivacyUnlocked ? (
-                <>
-                  <EyeOff className="w-3.5 h-3.5" />
-                  <span>Ocultar ganancias</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="w-3.5 h-3.5 text-[#F97316]" />
-                  <span>Desbloquear PIN ({store.config.pinVendedor})</span>
-                </>
-              )}
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Volver a Mis Tiendas</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => void handleSignOutGoogle()}
+            className="w-full min-h-[38px] flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-semibold bg-white/10 hover:bg-white/20 text-emerald-100 rounded-xl cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{demoMode ? 'Salir Modo Demo' : 'Cerrar sesión Google'}</span>
+          </button>
         </div>
       </aside>
 
-      {/* Mobile Modal Navigation Drawer */}
+      {/* Mobile Drawer */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
@@ -373,33 +939,32 @@ export default function App() {
               </button>
             </div>
 
-            <div className="px-4 pt-3">
-              <div className="bg-white/10 border border-white/12 rounded-2xl px-3.5 py-2.5">
-                <div className="text-[10px] uppercase tracking-wider font-semibold text-emerald-200/80">
-                  Comercio
-                </div>
-                <div className="text-sm font-bold text-white truncate">
-                  {store.config.nombreComercio}
-                </div>
-              </div>
-            </div>
-
             {renderDrawerLinks(true)}
 
-            <div className="p-4 border-t border-white/12 flex items-center justify-between gap-2">
-              <span className="text-xs text-emerald-100 font-medium">Tema visual</span>
-              <ThemeToggle
-                isDark={isDark}
-                onToggle={toggleTheme}
-                showLabel
-                className="!bg-white/10 !border-white/15 !text-white"
-              />
+            <div className="p-4 border-t border-white/12 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-emerald-100">v{KAZITA_APP_VERSION}</span>
+                <ThemeToggle
+                  isDark={isDark}
+                  onToggle={toggleTheme}
+                  showLabel
+                  className="!bg-white/10 !border-white/15 !text-white"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSignOutGoogle()}
+                className="w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold bg-white/12 text-white rounded-xl cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>{demoMode ? 'Salir Modo Demo' : 'Cerrar sesión'}</span>
+              </button>
             </div>
           </aside>
         </div>
       )}
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <div className="flex-1 lg:pl-72 flex flex-col min-w-0">
         <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#0E1E19]/95 backdrop-blur-md border-b border-slate-200/90 dark:border-emerald-900/60 px-4 sm:px-8 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -418,97 +983,31 @@ export default function App() {
               </div>
 
               <div className="hidden sm:flex items-center gap-2 min-w-0">
-                <span className="text-xs font-semibold text-[#475569] dark:text-slate-400">
-                  Tienda:
+                <span className="text-sm font-bold text-[#064E3B] dark:text-emerald-300 truncate max-w-[240px]">
+                  {storeDisplayName}
                 </span>
-                <span className="text-sm font-bold text-[#064E3B] dark:text-emerald-300 truncate max-w-[220px]">
-                  {store.config.nombreComercio}
-                </span>
+                {!isOnline && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    <WifiOff className="w-3.5 h-3.5" />
+                    <span>Offline ({offlineStatus.remainingHours}h restantes)</span>
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Interactive Role Switcher + Seller Privacy Control */}
             <div className="flex flex-wrap items-center gap-2">
-              <div
-                role="group"
-                aria-label="Cambiar rol del prototipo"
-                className="inline-flex items-center p-1 bg-[#E5E7EB] dark:bg-[#071310] border border-slate-300/70 dark:border-emerald-900 rounded-2xl"
-              >
+              {isSuperOwnStoreMode && (
                 <button
                   type="button"
-                  onClick={() => store.setRole('admin')}
-                  className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
-                    isAdmin
-                      ? 'bg-[#064E3B] text-white shadow-xs'
-                      : 'text-[#475569] dark:text-slate-300 hover:text-slate-900'
-                  }`}
+                  onClick={() => {
+                    setActiveOwnStore(null);
+                    setSuperSection('mis_tiendas');
+                  }}
+                  className="lg:hidden min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl cursor-pointer"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Dueño / Admin</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Mis Tiendas</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => store.setRole('vendedor')}
-                  className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
-                    !isAdmin
-                      ? 'bg-[#F97316] text-white shadow-xs'
-                      : 'text-[#475569] dark:text-slate-300 hover:text-slate-900'
-                  }`}
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>Vendedor</span>
-                </button>
-              </div>
-
-              {!isAdmin && (
-                <>
-                  <select
-                    aria-label="Seleccionar vendedor activo"
-                    value={store.activeVendedorId}
-                    onChange={(e) => store.setActiveVendedorId(e.target.value)}
-                    className="hidden md:block min-h-[38px] px-2.5 py-1 text-xs font-semibold bg-[#F3F4F6] dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
-                  >
-                    {store.vendedores
-                      .filter((v) => v.activo)
-                      .map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.nombre}
-                        </option>
-                      ))}
-                  </select>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      store.sellerPrivacyUnlocked
-                        ? store.lockSellerPrivacy()
-                        : setPinModalOpen(true)
-                    }
-                    title={
-                      store.sellerPrivacyUnlocked
-                        ? 'Ocultar ganancias del vendedor'
-                        : 'Desbloquear ganancias con PIN'
-                    }
-                    className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
-                      store.sellerPrivacyUnlocked
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-[#064E3B] dark:text-emerald-300'
-                        : 'bg-white dark:bg-[#071310] border-slate-200 dark:border-emerald-900 text-[#475569] dark:text-slate-300'
-                    }`}
-                  >
-                    {store.sellerPrivacyUnlocked ? (
-                      <>
-                        <EyeOff className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Ocultar</span>
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-3.5 h-3.5 text-[#F97316]" />
-                        <span className="hidden sm:inline">PIN</span>
-                      </>
-                    )}
-                  </button>
-                </>
               )}
 
               <div className="lg:hidden">
@@ -518,22 +1017,38 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 pb-24 lg:pb-10 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-8 pb-24 lg:pb-10 max-w-7xl w-full mx-auto space-y-5">
+          {!updateBannerDismissed && (
+            <KazitaUpdateBanner
+              config={activePlataformaConfig}
+              onDismiss={() => setUpdateBannerDismissed(true)}
+            />
+          )}
+
+          {isAdmin && !isSuperOwnStoreMode && !expiryNoticeDismissed && (
+            <KazitaOwnerExpiryNotice
+              negocio={activeNegocio}
+              onDismiss={() => setExpiryNoticeDismissed(true)}
+            />
+          )}
+
           {activeTab === 'resumen' && (
             <KazitaResumenView
-              role={store.role}
-              config={store.config}
+              role={effectiveBusinessRole}
+              config={{ ...store.config, nombreComercio: storeDisplayName }}
               productos={store.productos}
               vendedores={store.vendedores}
               ventas={store.ventas}
               encargos={store.encargos}
               activeVendedor={activeVendedor}
-              sellerPrivacyUnlocked={store.sellerPrivacyUnlocked}
-              onRequestSellerPin={() => setPinModalOpen(true)}
-              onLockSellerPrivacy={store.lockSellerPrivacy}
-              onUpdateStoreName={(newName) =>
-                store.updateStoreConfig({ nombreComercio: newName })
-              }
+              onUpdateStoreName={(newName) => {
+                store.updateStoreConfig({ nombreComercio: newName });
+                if (demoMode && activeNegocio) {
+                  handleDemoSaveNegocio({ ...activeNegocio, nombreComercio: newName });
+                } else if (isAuthenticatedMode && activeNegocio) {
+                  void saveNegocio({ ...activeNegocio, nombreComercio: newName });
+                }
+              }}
               onNavigate={setActiveTab}
               onOpenNewProduct={() => {
                 setOpenNewProductOnStock(true);
@@ -544,11 +1059,9 @@ export default function App() {
 
           {activeTab === 'productos' && (
             <KazitaStockView
-              role={store.role}
+              role={effectiveBusinessRole}
               productos={store.productos}
-              sellerPrivacyUnlocked={store.sellerPrivacyUnlocked}
-              onRequestSellerPin={() => setPinModalOpen(true)}
-              onLockSellerPrivacy={store.lockSellerPrivacy}
+              hideMonetaryValues={isAdmin && store.config.ocultarStockValoradoYCostos}
               onSaveProducto={store.saveProducto}
               onDeleteProducto={store.deleteProducto}
               openNewOnMount={openNewProductOnStock}
@@ -558,14 +1071,11 @@ export default function App() {
 
           {activeTab === 'nueva_venta' && (
             <KazitaNuevaVentaView
-              role={store.role}
+              role={effectiveBusinessRole}
               productos={store.productos}
               vendedores={store.vendedores}
               ventas={store.ventas}
               activeVendedor={activeVendedor}
-              sellerPrivacyUnlocked={store.sellerPrivacyUnlocked}
-              onRequestSellerPin={() => setPinModalOpen(true)}
-              onLockSellerPrivacy={store.lockSellerPrivacy}
               onRegistrarVenta={(params) =>
                 store.registrarVenta({ ...params, origen: 'mostrador' })
               }
@@ -579,8 +1089,8 @@ export default function App() {
 
           {activeTab === 'encargos' && (
             <KazitaEncargosView
-              role={store.role}
-              storeName={store.config.nombreComercio}
+              role={effectiveBusinessRole}
+              storeName={storeDisplayName}
               encargos={store.encargos}
               productos={store.productos}
               activeVendedor={activeVendedor}
@@ -593,8 +1103,9 @@ export default function App() {
 
           {activeTab === 'catalogo' && (
             <KazitaCatalogoVivoView
-              config={store.config}
+              config={{ ...store.config, nombreComercio: storeDisplayName }}
               productos={store.productos}
+              vendedores={store.vendedores}
               isDark={isDark}
               onToggleTheme={toggleTheme}
               onRegistrarVenta={store.registrarVenta}
@@ -605,40 +1116,98 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'vendedores' && isAdmin && (
-            <KazitaVendedoresView
-              role={store.role}
-              vendedores={store.vendedores}
+          {activeTab === 'vendedores' && isAdmin && activeNegocio && (
+            <KazitaOwnerTeamView
+              negocio={activeNegocio}
+              miembros={activeMiembros}
               ventas={store.ventas}
-              encargos={store.encargos}
-              activeVendedorId={store.activeVendedorId}
-              onSelectActiveVendedor={(id) => {
-                store.setActiveVendedorId(id);
-                store.setRole('vendedor');
-                setActiveTab('resumen');
+              hideMonetaryStats={isAdmin && store.config.ocultarStockValoradoYCostos}
+              onSaveMiembro={async (input) => {
+                if (isAuthenticatedMode && firebaseUser) {
+                  await saveMiembroEquipoWithQuota({
+                    negocio: activeNegocio,
+                    invitedByUid: firebaseUser.uid,
+                    ...input,
+                  });
+                } else {
+                  handleDemoSaveMiembro(input);
+                }
               }}
-              onSaveVendedor={store.saveVendedor}
+              onRemoveMiembro={async (m) => {
+                if (isAuthenticatedMode) {
+                  await removeMiembroEquipo(activeNegocio, m);
+                } else {
+                  handleDemoRemoveMiembro(m);
+                }
+              }}
             />
           )}
 
           {activeTab === 'ajustes' && (
-            <KazitaAjustesView
-              role={store.role}
-              config={store.config}
-              onUpdateConfig={store.updateStoreConfig}
-              onResetDemoData={store.resetDemoData}
-              onOpenPublicCatalog={openFullScreenCatalog}
-              firebaseUser={firebaseUser}
-              onSignInGoogle={handleSignInGoogle}
-              onSignOutGoogle={handleSignOutGoogle}
-              authBusy={authBusy}
-              authError={authError}
-            />
+            <div className="space-y-6">
+              <KazitaAjustesView
+                role={effectiveBusinessRole}
+                config={{ ...store.config, nombreComercio: storeDisplayName }}
+                productos={store.productos}
+                ventas={store.ventas}
+                vendedores={store.vendedores}
+                activeVendedor={activeVendedor}
+                gearEarningsUnlocked={store.gearEarningsUnlocked}
+                onUnlockGearEarnings={store.unlockGearEarnings}
+                onLockGearEarnings={store.lockGearEarnings}
+                onUpdateConfig={(patch) => {
+                  store.updateStoreConfig(patch);
+                  if (patch.nombreComercio && activeNegocio) {
+                    if (demoMode) {
+                      handleDemoSaveNegocio({
+                        ...activeNegocio,
+                        nombreComercio: patch.nombreComercio,
+                      });
+                    } else if (isAuthenticatedMode) {
+                      void saveNegocio({
+                        ...activeNegocio,
+                        nombreComercio: patch.nombreComercio,
+                      });
+                    }
+                  }
+                }}
+                onResetDemoData={store.resetDemoData}
+                onOpenPublicCatalog={openFullScreenCatalog}
+                onOpenDownloadPage={openDownloadPage}
+                firebaseUser={firebaseUser}
+                onSignInGoogle={handleSignInGoogle}
+                onSignOutGoogle={handleSignOutGoogle}
+                authBusy={authBusy}
+                authError={authError}
+                demoMode={demoMode}
+              />
+
+              {demoMode && activeNegocio && (
+                <div className="max-w-4xl bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-[#F97316]" />
+                      <span>Prueba de Política Offline ({activeNegocio.maxHorasOffline} hs máx.)</span>
+                    </div>
+                    <p className="text-xs text-[#475569] dark:text-slate-400">
+                      Simula 26 horas sin conexión para verificar el bloqueo automático por exceder el límite offline.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSimulatedOfflineHours(26)}
+                    className="min-h-[40px] px-4 py-2 text-xs font-bold bg-[#064E3B] hover:bg-[#053D2E] text-white rounded-xl cursor-pointer shrink-0"
+                  >
+                    Simular 26h Offline
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Navegación inferior"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-[#0E1E19]/95 backdrop-blur-md border-t border-slate-200 dark:border-emerald-900/60 px-1 flex items-center justify-around"
@@ -676,13 +1245,6 @@ export default function App() {
           );
         })}
       </nav>
-
-      {/* Privacy-First 4-digit PIN Modal for Seller Mode */}
-      <SellerPinModal
-        open={pinModalOpen}
-        onClose={() => setPinModalOpen(false)}
-        onVerify={store.unlockSellerPrivacy}
-      />
     </div>
   );
 }

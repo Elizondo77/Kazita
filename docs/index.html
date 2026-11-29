@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#064E3B" />
+    <title>Descargar Kazita para Android — Tu comercio en el bolsillo</title>
+    <meta
+      name="description"
+      content="Descarga la aplicación Kazita para Android. Controla stock, precios en $, ventas en equipo, catálogo en vivo por WhatsApp y encargos con seña."
+    />
+    <style>
+      :root {
+        --emerald: #064e3b;
+        --emerald-dark: #053d2e;
+        --coral: #f97316;
+        --coral-hover: #ea580c;
+        --stone: #e5e7eb;
+        --slate: #475569;
+        --ink: #0f172a;
+        --surface: #ffffff;
+        --surface-soft: #f3f4f6;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial,
+          sans-serif;
+        background-color: var(--stone);
+        color: var(--ink);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .topbar {
+        background-color: var(--emerald);
+        color: #ffffff;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        padding: 14px 20px;
+      }
+
+      .topbar-inner {
+        max-width: 920px;
+        margin: 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: #ffffff;
+      }
+
+      .brand-name {
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        text-transform: lowercase;
+      }
+
+      .version-tag {
+        font-size: 12px;
+        font-weight: 600;
+        color: #a7f3d0;
+      }
+
+      .container {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 28px 16px 56px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+
+      .hero {
+        background-color: var(--emerald);
+        color: #ffffff;
+        border-radius: 26px;
+        padding: 32px 24px;
+        box-shadow: 0 10px 28px rgba(6, 78, 59, 0.18);
+      }
+
+      @media (min-width: 640px) {
+        .hero {
+          padding: 42px 36px;
+        }
+      }
+
+      .hero-top {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      @media (min-width: 640px) {
+        .hero-top {
+          flex-direction: row;
+          align-items: center;
+          gap: 24px;
+        }
+      }
+
+      .app-badge {
+        width: 80px;
+        height: 80px;
+        border-radius: 22px;
+        background-color: #053d2e;
+        border: 2px solid rgba(255, 255, 255, 0.22);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .eyebrow {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #a7f3d0;
+        margin: 0 0 6px;
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        font-size: clamp(26px, 4vw, 36px);
+        font-weight: 800;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+      }
+
+      .hero-desc {
+        margin: 0;
+        font-size: 15px;
+        color: rgba(236, 253, 245, 0.92);
+        max-width: 600px;
+      }
+
+      .hero-actions {
+        margin-top: 26px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .cta-download {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 54px;
+        padding: 14px 28px;
+        border-radius: 18px;
+        background-color: var(--coral);
+        color: #ffffff;
+        text-decoration: none;
+        font-size: 16px;
+        font-weight: 800;
+        box-shadow: 0 8px 20px rgba(249, 115, 22, 0.35);
+        transition: background-color 0.15s ease, transform 0.15s ease;
+      }
+
+      .cta-download:hover {
+        background-color: var(--coral-hover);
+        transform: translateY(-1px);
+      }
+
+      .cta-note {
+        font-size: 13px;
+        color: #d1fae5;
+      }
+
+      .section-head h2 {
+        margin: 0 0 4px;
+        font-size: 22px;
+        font-weight: 800;
+        color: var(--ink);
+      }
+
+      .section-head p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--slate);
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+        margin-top: 16px;
+      }
+
+      @media (min-width: 640px) {
+        .grid-2 {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      .card {
+        background-color: var(--surface);
+        border: 1px solid #d1d5db;
+        border-radius: 24px;
+        padding: 22px;
+      }
+
+      .card-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 14px;
+        background-color: var(--emerald);
+        color: var(--coral);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 12px;
+        font-weight: 800;
+        font-size: 18px;
+      }
+
+      .card h3 {
+        margin: 0 0 6px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--slate);
+      }
+
+      .steps-box {
+        background-color: var(--surface);
+        border: 1px solid #d1d5db;
+        border-radius: 26px;
+        padding: 26px 22px;
+      }
+
+      @media (min-width: 640px) {
+        .steps-box {
+          padding: 32px;
+        }
+      }
+
+      .step-item {
+        background-color: var(--surface-soft);
+        border-radius: 18px;
+        padding: 16px;
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+      }
+
+      .step-num {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        background-color: var(--coral);
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .step-item h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .step-item p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--slate);
+      }
+
+      footer {
+        text-align: center;
+        font-size: 12.5px;
+        color: var(--slate);
+        padding-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#">
+          <svg width="34" height="34" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M9 28L28 12.5L47 28" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M10 28C10 32.5 16 32.5 16 28C16 32.5 22 32.5 22 28C22 32.5 28 32.5 28 28C28 32.5 34 32.5 34 28C34 32.5 40 32.5 40 28" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M13 31.5V48.5C13 50.9853 15.0147 53 17.5 53H31" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M19.5 53V41.5C19.5 39.0147 21.5147 37 24 37C26.4853 37 28.5 39.0147 28.5 41.5V53" stroke="#FFFFFF" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M35 32.5C35 30.2909 36.7909 28.5 39 28.5H47.6C48.9 28.5 50.1 29.02 51 29.93L56.8 35.73C58.5 37.43 58.5 40.19 56.8 41.89L46.9 51.79C45.2 53.49 42.44 53.49 40.74 51.79L36.2 47.25C35.43 46.48 35 45.44 35 44.35V32.5Z" fill="#064E3B" stroke="#FFFFFF" stroke-width="3.4" stroke-linejoin="round" />
+            <circle cx="40.5" cy="34" r="1.8" fill="#FFFFFF" />
+            <path d="M46.5 36.2V47.6M49.9 38.9C49.9 37.55 48.5 36.6 46.5 36.6C44.5 36.6 43.2 37.55 43.2 38.85C43.2 40.2 44.5 40.95 46.5 41.4C48.5 41.85 50 42.6 50 44.1C50 45.6 48.55 46.55 46.5 46.55C44.45 46.55 43 45.6 43 44.15" stroke="#F97316" stroke-width="2.8" stroke-linecap="round" />
+          </svg>
+          <span class="brand-name">kazita</span>
+        </a>
+        <span class="version-tag">App oficial Android</span>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <div class="hero-top">
+          <div class="app-badge">
+            <svg width="56" height="56" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M9 28L28 12.5L47 28" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M10 28C10 32.5 16 32.5 16 28C16 32.5 22 32.5 22 28C22 32.5 28 32.5 28 28C28 32.5 34 32.5 34 28C34 32.5 40 32.5 40 28" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M13 31.5V48.5C13 50.9853 15.0147 53 17.5 53H31" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M19.5 53V41.5C19.5 39.0147 21.5147 37 24 37C26.4853 37 28.5 39.0147 28.5 41.5V53" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M35 32.5C35 30.2909 36.7909 28.5 39 28.5H47.6C48.9 28.5 50.1 29.02 51 29.93L56.8 35.73C58.5 37.43 58.5 40.19 56.8 41.89L46.9 51.79C45.2 53.49 42.44 53.49 40.74 51.79L36.2 47.25C35.43 46.48 35 45.44 35 44.35V32.5Z" fill="#053D2E" stroke="#FFFFFF" stroke-width="3.3" stroke-linejoin="round" />
+              <circle cx="40.5" cy="34" r="1.7" fill="#FFFFFF" />
+              <path d="M46.5 36.2V47.6M49.9 38.9C49.9 37.55 48.5 36.6 46.5 36.6C44.5 36.6 43.2 37.55 43.2 38.85C43.2 40.2 44.5 40.95 46.5 41.4C48.5 41.85 50 42.6 50 44.1C50 45.6 48.55 46.55 46.5 46.55C44.45 46.55 43 45.6 43 44.15" stroke="#F97316" stroke-width="2.6" stroke-linecap="round" />
+            </svg>
+          </div>
+
+          <div>
+            <p class="eyebrow">Aplicación móvil para tu tienda</p>
+            <h1>Lleva tu comercio en el bolsillo con kazita</h1>
+            <p class="hero-desc">
+              Organiza tu stock, registra ventas en equipo, comparte tu catálogo en vivo y
+              controla encargos con seña en $ de manera rápida y privada.
+            </p>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <!--
+            IMPORTANTE: Reemplaza TU-USUARIO por tu usuario/organización de GitHub
+            y verifica el nombre exacto del archivo .apk publicado en GitHub Releases.
+          -->
+          <a
+            class="cta-download"
+            href="https://github.com/TU-USUARIO/kazita/releases/latest/download/kazita-android.apk"
+            download="kazita-android.apk"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Descargar APK para Android</span>
+          </a>
+
+          <span class="cta-note">
+            Instalador directo (.apk) · Compatible con Android 8.0 o superior
+          </span>
+        </div>
+      </section>
+
+      <section>
+        <div class="section-head">
+          <h2>¿Qué incluye Kazita?</h2>
+          <p>Pensada para atender rápido en el mostrador y cuidar tus números.</p>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-icon">$</div>
+            <h3>Stock y precios en $ siempre al día</h3>
+            <p>
+              Consulta unidades disponibles en tiempo real, edita el nombre de tu tienda y recibe
+              avisos cuando un producto está por agotarse.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">⚙</div>
+            <h3>Ganancias ocultas en la tuerca</h3>
+            <p>
+              Las ganancias y comisiones no quedan expuestas frente al cliente: se consultan en el
+              panel oculto de configuración (con PIN opcional de 4 dígitos).
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">💬</div>
+            <h3>Catálogo en vivo por WhatsApp</h3>
+            <p>
+              Comparte un enlace público de tu tienda para que cada cliente consulte productos y
+              hable directo al WhatsApp del vendedor elegido.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon">📋</div>
+            <h3>Encargos con seña y aviso de reposición</h3>
+            <p>
+              Anota señas cuando un producto se queda sin stock y avisa por WhatsApp con un toque
+              apenas vuelva a ingresar al local.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="steps-box">
+        <div class="section-head">
+          <h2>Cómo instalar la APK en tu celular</h2>
+          <p>Solo toma un minuto siguiendo estos 4 pasos simples.</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="step-item">
+            <div class="step-num">1</div>
+            <div>
+              <h3>Toca "Descargar APK para Android"</h3>
+              <p>Se descargará el archivo instalador oficial de Kazita en tu teléfono.</p>
+            </div>
+          </div>
+
+          <div class="step-item">
+            <div class="step-num">2</div>
+            <div>
+              <h3>Abre el archivo descargado</h3>
+              <p>Toca la notificación de descarga finalizada o búscalo en tu carpeta Descargas.</p>
+            </div>
+          </div>
+
+          <div class="step-item">
+            <div class="step-num">3</div>
+            <div>
+              <h3>Permite instalar apps desconocidas</h3>
+              <p>
+                Si Android lo pide por única vez, entra en Configuración y activa "Permitir desde
+                esta fuente".
+              </p>
+            </div>
+          </div>
+
+          <div class="step-item">
+            <div class="step-num">4</div>
+            <div>
+              <h3>Toca "Instalar" y abre Kazita</h3>
+              <p>Ingresa con tu cuenta de Google habilitada y comienza a operar tu tienda.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        kazita — Gestión simple de stock, ventas en equipo y encargos para comercios.
+      </footer>
+    </main>
+  </body>
+</html>

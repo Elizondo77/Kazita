@@ -13,6 +13,8 @@ export const DEFAULT_KAZITA_CONFIG: KazitaStoreConfig = {
   mensajeBienvenida:
     'Stock sincronizado en vivo. Comprá los productos disponibles o pedí por encargo si alguno está agotado.',
   pinVendedor: '1234',
+  ocultarStockValoradoYCostos: false,
+  pinRequeridoEnTuerca: false,
 };
 
 export function createInitialProductos(): Producto[] {

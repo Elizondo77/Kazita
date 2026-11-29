@@ -18,7 +18,12 @@ import {
 } from '../data/kazitaSampleData';
 import { createDocumentId, normalizeCatalogoSlug, normalizeWhatsappDigits } from './firestoreService';
 
-const STORAGE_KEY = 'kazita_prototype_state_v1';
+const LEGACY_STORAGE_KEY = 'kazita_prototype_state_v1';
+const STORAGE_PREFIX = 'kazita_store_v2_';
+
+function getStorageKey(storeId: string): string {
+  return `${STORAGE_PREFIX}${storeId || 'neg_almacen_el_paso'}`;
+}
 
 export interface KazitaStateSnapshot {
   config: KazitaStoreConfig;
@@ -29,22 +34,148 @@ export interface KazitaStateSnapshot {
   activeVendedorId: string;
 }
 
-function createDefaultSnapshot(): KazitaStateSnapshot {
+function createOwnCentralStarterSnapshot(storeName = 'Kazita Tienda Central'): KazitaStateSnapshot {
+  const now = Date.now();
+  const slug = normalizeCatalogoSlug(storeName) || 'kazita-central';
+  const prod1: Producto = {
+    id: 'prod_central_kit',
+    negocioId: 'neg_kazita_central',
+    nombre: 'Kit Punto de Venta Esmeralda',
+    fotos: ['/src/assets/images/product_headphones_1795873038078.jpg'],
+    colores: ['Esmeralda', 'Grafito'],
+    descripcion: 'Combo inicial exclusivo de Kazita Tienda Central listo para despacho.',
+    precioVenta: 2200,
+    costoCompra: 1300,
+    gananciaVendedorFija: 180,
+    stock: 8,
+    stockMinimo: 3,
+    categoria: 'Equipamiento',
+    activo: true,
+    ownerId: 'kazita_owner',
+  };
+  const prod2: Producto = {
+    id: 'prod_central_bolso',
+    negocioId: 'neg_kazita_central',
+    nombre: 'Bolso Ejecutivo Urbano',
+    fotos: ['/src/assets/images/product_backpack_1795873036498.jpg'],
+    colores: ['Negro', 'Oliva'],
+    descripcion: 'Bolso reforzado impermeable con compartimento térmico y bolsillo oculto.',
+    precioVenta: 1150,
+    costoCompra: 650,
+    gananciaVendedorFija: 100,
+    stock: 2,
+    stockMinimo: 4,
+    categoria: 'Accesorios',
+    activo: true,
+    ownerId: 'kazita_owner',
+  };
   return {
-    config: { ...DEFAULT_KAZITA_CONFIG },
-    productos: createInitialProductos(),
-    vendedores: createInitialVendedores(),
-    ventas: createInitialVentas(),
-    encargos: createInitialEncargos(),
-    activeVendedorId: 'vend_sofia',
+    config: {
+      ...DEFAULT_KAZITA_CONFIG,
+      nombreComercio: storeName,
+      slug,
+      whatsapp: '5491145678999',
+    },
+    productos: [prod1, prod2],
+    vendedores: [
+      {
+        id: 'vend_central_dueno',
+        negocioId: 'neg_kazita_central',
+        nombre: 'Administración Central',
+        email: 'elizondoleon7@gmail.com',
+        whatsapp: '5491145678999',
+        comisionFija: 120,
+        activo: true,
+        ownerId: 'kazita_owner',
+      },
+    ],
+    ventas: [
+      {
+        id: 'venta_central_001',
+        negocioId: 'neg_kazita_central',
+        vendedorId: 'vend_central_dueno',
+        vendedorNombre: 'Administración Central',
+        items: [
+          {
+            productoId: prod1.id,
+            nombre: prod1.nombre,
+            cantidad: 1,
+            precioUnitario: 2200,
+            costoUnitario: 1300,
+            comision: 180,
+            gananciaNeta: 720,
+          },
+        ],
+        totalVenta: 2200,
+        totalComision: 180,
+        totalGananciaNeta: 720,
+        fechaMs: now - 1000 * 60 * 45,
+        estado: 'completada',
+        anulada: false,
+        origen: 'mostrador',
+        ownerId: 'kazita_owner',
+      },
+    ],
+    encargos: [],
+    activeVendedorId: 'vend_central_dueno',
   };
 }
 
-function loadSnapshot(): KazitaStateSnapshot {
-  if (typeof window === 'undefined') return createDefaultSnapshot();
+function createDefaultSnapshot(storeId = 'neg_almacen_el_paso', overrideStoreName?: string): KazitaStateSnapshot {
+  if (storeId === 'neg_almacen_el_paso') {
+    return {
+      config: {
+        ...DEFAULT_KAZITA_CONFIG,
+        ...(overrideStoreName ? { nombreComercio: overrideStoreName } : {}),
+      },
+      productos: createInitialProductos(),
+      vendedores: createInitialVendedores(),
+      ventas: createInitialVentas(),
+      encargos: createInitialEncargos(),
+      activeVendedorId: 'vend_sofia',
+    };
+  }
+  if (storeId === 'neg_kazita_central') {
+    return createOwnCentralStarterSnapshot(overrideStoreName || 'Kazita Tienda Central');
+  }
+  const cleanName = overrideStoreName?.trim() || 'Mi Tienda Kazita';
+  const cleanSlug = normalizeCatalogoSlug(cleanName) || storeId;
+  const ownerSellerId = `vend_owner_${storeId}`;
+  return {
+    config: {
+      ...DEFAULT_KAZITA_CONFIG,
+      nombreComercio: cleanName,
+      slug: cleanSlug,
+      whatsapp: '',
+    },
+    productos: [],
+    vendedores: [
+      {
+        id: ownerSellerId,
+        negocioId: storeId,
+        nombre: 'Caja Principal',
+        email: 'dueno@kazita.app',
+        whatsapp: '',
+        comisionFija: 0,
+        activo: true,
+        ownerId: 'kazita_owner',
+      },
+    ],
+    ventas: [],
+    encargos: [],
+    activeVendedorId: ownerSellerId,
+  };
+}
+
+function loadSnapshot(storeId: string, overrideStoreName?: string): KazitaStateSnapshot {
+  if (typeof window === 'undefined') return createDefaultSnapshot(storeId, overrideStoreName);
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultSnapshot();
+    const key = getStorageKey(storeId);
+    let raw = window.localStorage.getItem(key);
+    if (!raw && storeId === 'neg_almacen_el_paso') {
+      raw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    }
+    if (!raw) return createDefaultSnapshot(storeId, overrideStoreName);
     const parsed = JSON.parse(raw) as Partial<KazitaStateSnapshot>;
     if (
       !parsed ||
@@ -53,10 +184,14 @@ function loadSnapshot(): KazitaStateSnapshot {
       !Array.isArray(parsed.ventas) ||
       !Array.isArray(parsed.encargos)
     ) {
-      return createDefaultSnapshot();
+      return createDefaultSnapshot(storeId, overrideStoreName);
     }
     return {
-      config: { ...DEFAULT_KAZITA_CONFIG, ...(parsed.config || {}) },
+      config: {
+        ...DEFAULT_KAZITA_CONFIG,
+        ...(parsed.config || {}),
+        ...(overrideStoreName ? { nombreComercio: overrideStoreName } : {}),
+      },
       productos: parsed.productos.map((p) => ({
         ...p,
         gananciaVendedorFija:
@@ -69,7 +204,7 @@ function loadSnapshot(): KazitaStateSnapshot {
       activeVendedorId: parsed.activeVendedorId || parsed.vendedores[0]?.id || 'vend_sofia',
     };
   } catch {
-    return createDefaultSnapshot();
+    return createDefaultSnapshot(storeId, overrideStoreName);
   }
 }
 
@@ -99,18 +234,28 @@ export interface SaveProductoPayload {
   activo: boolean;
 }
 
-export function useKazitaStore() {
-  const [snapshot, setSnapshot] = useState<KazitaStateSnapshot>(() => loadSnapshot());
+export function useKazitaStore(activeStoreId = 'neg_almacen_el_paso', overrideStoreName?: string) {
+  const normalizedStoreId = activeStoreId || 'neg_almacen_el_paso';
+  const [snapshot, setSnapshot] = useState<KazitaStateSnapshot>(() =>
+    loadSnapshot(normalizedStoreId, overrideStoreName)
+  );
   const [role, setRoleState] = useState<KazitaRole>('admin');
   const [sellerPrivacyUnlocked, setSellerPrivacyUnlocked] = useState(false);
+  const [gearEarningsUnlocked, setGearEarningsUnlocked] = useState(false);
+
+  useEffect(() => {
+    setSnapshot(loadSnapshot(normalizedStoreId, overrideStoreName));
+    setSellerPrivacyUnlocked(false);
+    setGearEarningsUnlocked(false);
+  }, [normalizedStoreId, overrideStoreName]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
+      window.localStorage.setItem(getStorageKey(normalizedStoreId), JSON.stringify(snapshot));
     } catch {
       // ignore storage quota errors
     }
-  }, [snapshot]);
+  }, [normalizedStoreId, snapshot]);
 
   const setRole = useCallback((nextRole: KazitaRole) => {
     setRoleState(nextRole);
@@ -139,6 +284,26 @@ export function useKazitaStore() {
 
   const lockSellerPrivacy = useCallback(() => {
     setSellerPrivacyUnlocked(false);
+  }, []);
+
+  const unlockGearEarnings = useCallback(
+    (pinAttempt?: string): boolean => {
+      if (!snapshot.config.pinRequeridoEnTuerca) {
+        setGearEarningsUnlocked(true);
+        return true;
+      }
+      const expected = snapshot.config.pinVendedor || '1234';
+      if ((pinAttempt || '').trim() === expected) {
+        setGearEarningsUnlocked(true);
+        return true;
+      }
+      return false;
+    },
+    [snapshot.config.pinRequeridoEnTuerca, snapshot.config.pinVendedor]
+  );
+
+  const lockGearEarnings = useCallback(() => {
+    setGearEarningsUnlocked(false);
   }, []);
 
   const updateStoreConfig = useCallback((patch: Partial<KazitaStoreConfig>) => {
@@ -539,10 +704,11 @@ export function useKazitaStore() {
   );
 
   const resetDemoData = useCallback(() => {
-    const fresh = createDefaultSnapshot();
+    const fresh = createDefaultSnapshot(normalizedStoreId, overrideStoreName);
     setSnapshot(fresh);
     setSellerPrivacyUnlocked(false);
-  }, []);
+    setGearEarningsUnlocked(false);
+  }, [normalizedStoreId, overrideStoreName]);
 
   return {
     config: snapshot.config,
@@ -553,10 +719,13 @@ export function useKazitaStore() {
     activeVendedorId: snapshot.activeVendedorId,
     role,
     sellerPrivacyUnlocked,
+    gearEarningsUnlocked,
     setRole,
     setActiveVendedorId,
     unlockSellerPrivacy,
     lockSellerPrivacy,
+    unlockGearEarnings,
+    lockGearEarnings,
     updateStoreConfig,
     saveProducto,
     deleteProducto,

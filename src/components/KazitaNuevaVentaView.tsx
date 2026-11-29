@@ -3,9 +3,6 @@ import {
   Ban,
   CheckCircle2,
   ClipboardList,
-  Eye,
-  EyeOff,
-  Lock,
   Minus,
   Plus,
   Receipt,
@@ -24,9 +21,6 @@ interface KazitaNuevaVentaViewProps {
   vendedores: Vendedor[];
   ventas: Venta[];
   activeVendedor: Vendedor | null;
-  sellerPrivacyUnlocked: boolean;
-  onRequestSellerPin: () => void;
-  onLockSellerPrivacy: () => void;
   onRegistrarVenta: (params: {
     vendedorId: string;
     items: { productoId: string; cantidad: number }[];
@@ -54,9 +48,6 @@ export function KazitaNuevaVentaView({
   vendedores,
   ventas,
   activeVendedor,
-  sellerPrivacyUnlocked,
-  onRequestSellerPin,
-  onLockSellerPrivacy,
   onRegistrarVenta,
   onAnularVenta,
   onGoToEncargosWithProduct,
@@ -101,7 +92,6 @@ export function KazitaNuevaVentaView({
 
   const cartTotals = useMemo(() => {
     let totalVenta = 0;
-    let totalComision = 0;
     let totalUnidades = 0;
 
     const lines = cart
@@ -109,20 +99,17 @@ export function KazitaNuevaVentaView({
         const prod = productoMap.get(line.productoId);
         if (!prod) return null;
         const subtotal = prod.precioVenta * line.cantidad;
-        const gananciaVendedor = prod.gananciaVendedorFija * line.cantidad;
         totalVenta += subtotal;
-        totalComision += gananciaVendedor;
         totalUnidades += line.cantidad;
         return {
           ...line,
           prod,
           subtotal,
-          gananciaVendedor,
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
-    return { lines, totalVenta, totalComision, totalUnidades };
+    return { lines, totalVenta, totalUnidades };
   }, [cart, productoMap]);
 
   const addToCart = (prod: Producto) => {
@@ -191,33 +178,9 @@ export function KazitaNuevaVentaView({
             Nueva Venta
           </h1>
           <p className="text-xs text-[#475569] dark:text-slate-400">
-            Selecciona productos, ajusta cantidades y confirma para descontar stock y sumar ganancias al instante.
+            Selecciona productos, ajusta cantidades y confirma para descontar el stock al instante.
           </p>
         </div>
-
-        {!isAdmin && (
-          <button
-            type="button"
-            onClick={sellerPrivacyUnlocked ? onLockSellerPrivacy : onRequestSellerPin}
-            className={`min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-2xl border transition-colors cursor-pointer shrink-0 ${
-              sellerPrivacyUnlocked
-                ? 'bg-[#064E3B] text-white border-[#064E3B]'
-                : 'bg-white dark:bg-[#0E1E19] text-slate-800 dark:text-slate-200 border-slate-300 dark:border-emerald-900'
-            }`}
-          >
-            {sellerPrivacyUnlocked ? (
-              <>
-                <EyeOff className="w-4 h-4" />
-                <span>Ocultar ganancia fija</span>
-              </>
-            ) : (
-              <>
-                <Eye className="w-4 h-4 text-[#F97316]" />
-                <span>Ver mi ganancia (PIN)</span>
-              </>
-            )}
-          </button>
-        )}
       </div>
 
       {feedback && (
@@ -391,7 +354,7 @@ export function KazitaNuevaVentaView({
             </div>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-emerald-900/40 max-h-[280px] overflow-y-auto pr-1">
-              {cartTotals.lines.map(({ prod, cantidad, subtotal, gananciaVendedor }) => (
+              {cartTotals.lines.map(({ prod, cantidad, subtotal }) => (
                 <div key={prod.id} className="py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -399,11 +362,6 @@ export function KazitaNuevaVentaView({
                     </div>
                     <div className="text-xs font-mono tabular-nums text-[#475569] dark:text-slate-400">
                       {cantidad} × {formatMoney(prod.precioVenta)}
-                      {(isAdmin || sellerPrivacyUnlocked) && (
-                        <span className="text-[#064E3B] dark:text-emerald-400 ml-2">
-                          (+{formatMoney(gananciaVendedor)} gan.)
-                        </span>
-                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -424,29 +382,8 @@ export function KazitaNuevaVentaView({
             </div>
           )}
 
-          <div className="bg-[#F3F4F6] dark:bg-[#071310] rounded-2xl p-4 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#475569] dark:text-slate-400">
-                Ganancia fija del vendedor
-              </span>
-              {isAdmin || sellerPrivacyUnlocked ? (
-                <span className="font-mono font-bold tabular-nums text-[#064E3B] dark:text-emerald-400">
-                  +{formatMoney(cartTotals.totalComision)}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onRequestSellerPin}
-                  className="inline-flex items-center gap-1 font-mono text-xs text-[#475569] dark:text-slate-400 hover:text-[#064E3B] cursor-pointer"
-                >
-                  <Lock className="w-3 h-3" />
-                  <span>$ ••••</span>
-                  <Eye className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-emerald-900/60">
+          <div className="bg-[#F3F4F6] dark:bg-[#071310] rounded-2xl p-4">
+            <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Total a Cobrar
               </span>
@@ -523,13 +460,6 @@ export function KazitaNuevaVentaView({
                     >
                       {formatMoney(v.totalVenta)}
                     </div>
-                    {!v.anulada && (
-                      <div className="text-xs font-mono tabular-nums text-[#064E3B] dark:text-emerald-400">
-                        {isAdmin || sellerPrivacyUnlocked
-                          ? `+${formatMoney(v.totalComision)} vendedor`
-                          : 'Ganancia: $ ••••'}
-                      </div>
-                    )}
                   </div>
 
                   {isAdmin && !v.anulada && (

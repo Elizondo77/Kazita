@@ -1,8 +1,12 @@
 import { Timestamp } from 'firebase/firestore';
 
+export const KAZITA_APP_VERSION = '2.1.0';
+
 export type UserRole = 'super_usuario' | 'admin' | 'vendedor';
 
 export type KazitaRole = 'admin' | 'vendedor';
+
+export type KazitaDemoRole = 'super_usuario' | 'admin' | 'vendedor';
 
 export interface Usuario {
   uid: string;
@@ -10,6 +14,7 @@ export interface Usuario {
   nombre: string;
   rol: UserRole;
   activo: boolean;
+  negocioId?: string;
   photoURL?: string;
   whatsapp?: string;
   catalogoSlug?: string;
@@ -17,8 +22,53 @@ export interface Usuario {
   updatedAt?: Timestamp | null;
 }
 
+export interface Negocio {
+  id: string;
+  nombreComercio: string;
+  duenoPrincipalEmail: string;
+  esTiendaPropiaSuperUsuario?: boolean;
+  maxAdmins: number;
+  maxVendedores: number;
+  adminsUtilizados: number;
+  vendedoresUtilizados: number;
+  diasHabilitados: number;
+  fechaInicioMs: number;
+  fechaVencimientoMs: number;
+  bloqueado: boolean;
+  motivoBloqueo?: string;
+  maxHorasOffline: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface MiembroEquipo {
+  id: string;
+  negocioId: string;
+  email: string;
+  nombre: string;
+  rol: 'admin' | 'vendedor';
+  activo: boolean;
+  whatsapp?: string;
+  uid?: string;
+  invitedByUid: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface PlataformaConfig {
+  id: 'global';
+  versionMinima: string;
+  avisoActivo: boolean;
+  avisoTitulo: string;
+  avisoMensaje: string;
+  bloqueoPorActualizacion: boolean;
+  updatedBy: string;
+  updatedAtMs: number;
+}
+
 export interface Producto {
   id: string;
+  negocioId?: string;
   nombre: string;
   fotos: string[];
   colores: string[];
@@ -37,6 +87,7 @@ export interface Producto {
 
 export interface CatalogoPublicoItem {
   id: string;
+  negocioId?: string;
   nombre: string;
   fotos: string[];
   colores: string[];
@@ -53,6 +104,7 @@ export interface CatalogoPublicoItem {
 
 export interface TiendaPublica {
   id: string;
+  negocioId?: string;
   nombreTienda: string;
   vendedorNombre: string;
   whatsapp: string;
@@ -64,6 +116,7 @@ export interface TiendaPublica {
 
 export interface Vendedor {
   id: string;
+  negocioId?: string;
   nombre: string;
   email: string;
   whatsapp?: string;
@@ -88,6 +141,7 @@ export type EstadoVenta = 'completada' | 'anulada';
 
 export interface Venta {
   id: string;
+  negocioId?: string;
   vendedorId: string;
   vendedorNombre?: string;
   items: VentaItem[];
@@ -112,6 +166,7 @@ export type EstadoEncargo =
 
 export interface Encargo {
   id: string;
+  negocioId?: string;
   productoId: string;
   productoNombre: string;
   cantidad: number;
@@ -138,7 +193,11 @@ export interface KazitaStoreConfig {
   whatsapp: string;
   mensajeBienvenida: string;
   pinVendedor: string;
+  ocultarStockValoradoYCostos: boolean;
+  pinRequeridoEnTuerca: boolean;
 }
+
+export type SuperUsuarioSection = 'licencias' | 'mis_tiendas';
 
 export type KazitaTab =
   | 'resumen'

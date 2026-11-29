@@ -76,6 +76,12 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Identificador único del producto."
         },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID del negocio propietario para aislamiento multi-tienda."
+        },
         "nombre": {
           "type": "string",
           "minLength": 1,
@@ -173,6 +179,12 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Identificador único del vendedor."
         },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID del negocio propietario."
+        },
         "nombre": {
           "type": "string",
           "minLength": 1,
@@ -231,6 +243,12 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Identificador único de la venta."
+        },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID del negocio propietario."
         },
         "vendedorId": {
           "type": "string",
@@ -350,6 +368,12 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Identificador único del producto."
         },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID del negocio propietario."
+        },
         "nombre": {
           "type": "string",
           "minLength": 1,
@@ -423,6 +447,12 @@
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Slug público único de la tienda o vendedor."
         },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID del negocio propietario."
+        },
         "nombreTienda": {
           "type": "string",
           "minLength": 1,
@@ -486,6 +516,12 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
           "description": "Identificador único del encargo."
+        },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID del negocio propietario."
         },
         "productoId": {
           "type": "string",
@@ -602,12 +638,183 @@
         "fechaActualizacionMs",
         "ownerId"
       ]
+    },
+    "Negocio": {
+      "title": "Negocio",
+      "description": "Licencia y cupos de negocio administrados por Super Usuario sin acceso a ventas, precios ni costos.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nombreComercio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "duenoPrincipalEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "esTiendaPropiaSuperUsuario": {
+          "type": "boolean",
+          "description": "Indica si es una tienda propia creada y operada por el Super Usuario."
+        },
+        "maxAdmins": { "type": "integer" },
+        "maxVendedores": { "type": "integer" },
+        "adminsUtilizados": { "type": "integer" },
+        "vendedoresUtilizados": { "type": "integer" },
+        "diasHabilitados": { "type": "integer" },
+        "fechaInicioMs": { "type": "integer" },
+        "fechaVencimientoMs": { "type": "integer" },
+        "bloqueado": { "type": "boolean" },
+        "motivoBloqueo": { "type": "string", "maxLength": 240 },
+        "maxHorasOffline": { "type": "integer" },
+        "createdAtMs": { "type": "integer" },
+        "updatedAtMs": { "type": "integer" }
+      },
+      "required": [
+        "id",
+        "nombreComercio",
+        "duenoPrincipalEmail",
+        "maxAdmins",
+        "maxVendedores",
+        "adminsUtilizados",
+        "vendedoresUtilizados",
+        "diasHabilitados",
+        "fechaInicioMs",
+        "fechaVencimientoMs",
+        "bloqueado",
+        "maxHorasOffline",
+        "createdAtMs",
+        "updatedAtMs"
+      ]
+    },
+    "MiembroEquipo": {
+      "title": "MiembroEquipo",
+      "description": "Miembro habilitado por el dueño (admin o vendedor) con Google Sign-In dentro de los cupos del negocio.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "negocioId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "rol": {
+          "type": "string",
+          "enum": ["admin", "vendedor"]
+        },
+        "activo": { "type": "boolean" },
+        "whatsapp": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9]{0,20}$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "invitedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtMs": { "type": "integer" },
+        "updatedAtMs": { "type": "integer" }
+      },
+      "required": [
+        "id",
+        "negocioId",
+        "email",
+        "nombre",
+        "rol",
+        "activo",
+        "invitedByUid",
+        "createdAtMs",
+        "updatedAtMs"
+      ]
+    },
+    "PlataformaConfig": {
+      "title": "PlataformaConfig",
+      "description": "Configuración global de avisos de actualización y bloqueo por versión mínima controlada por Super Usuario.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "versionMinima": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "avisoActivo": { "type": "boolean" },
+        "avisoTitulo": { "type": "string", "maxLength": 120 },
+        "avisoMensaje": { "type": "string", "maxLength": 500 },
+        "bloqueoPorActualizacion": { "type": "boolean" },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAtMs": { "type": "integer" }
+      },
+      "required": [
+        "id",
+        "versionMinima",
+        "avisoActivo",
+        "avisoTitulo",
+        "avisoMensaje",
+        "bloqueoPorActualizacion",
+        "updatedBy",
+        "updatedAtMs"
+      ]
     }
   },
   "firestore": {
     "/usuarios/{usuarioId}": {
       "schema": { "$ref": "#/entities/Usuario" },
       "description": "Usuarios autenticados con Google Sign-In y su rol RBAC (super_usuario, admin, vendedor)."
+    },
+    "/negocios/{negocioId}": {
+      "schema": { "$ref": "#/entities/Negocio" },
+      "description": "Licencias de negocios, cupos de admins/vendedores, vigencia, bloqueo y tolerancia offline."
+    },
+    "/miembros_equipo/{miembroId}": {
+      "schema": { "$ref": "#/entities/MiembroEquipo" },
+      "description": "Cuentas Google autorizadas por el dueño para su negocio dentro de los cupos habilitados."
+    },
+    "/plataforma_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlataformaConfig" },
+      "description": "Avisos globales de actualización de la app y bloqueo por falta de actualización."
     },
     "/productos/{productoId}": {
       "schema": { "$ref": "#/entities/Producto" },
