@@ -1,6 +1,6 @@
 package com.kazita.app.model
 
-const val KAZITA_APP_VERSION = "2.1.3"
+const val KAZITA_APP_VERSION = "2.1.4"
 
 enum class UserRole(val raw: String) {
     SUPER_USUARIO("super_usuario"),

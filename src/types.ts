@@ -1,6 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
 
-export const KAZITA_APP_VERSION = '2.1.3';
+export const KAZITA_APP_VERSION = '2.1.4';
 
 export type UserRole = 'super_usuario' | 'admin' | 'vendedor';
 
