@@ -6,3 +6,12 @@ coverage/
 *.log
 .env*
 !.env.example
+android-native/.gradle/
+android-native/build/
+android-native/app/build/
+android-native/app/release.keystore
+release-apk/
+*.apk
+*.jks
+*.keystore
+

@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         vm.setAuthBusy(true, "Completando sesión con Google...")
         try {
             val authResult = pendingTask.await()
-            val user = authResult?.user
+            val user = authResult.user
             if (user != null) {
                 vm.onFirebaseUserSignedIn(user)
             } else {
@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
                     auth.startActivityForSignInWithProvider(this@MainActivity, provider).await()
                 }
 
-                val user = authResult?.user
+                val user = authResult.user
                 if (user != null) {
                     vm.onFirebaseUserSignedIn(user)
                 } else {

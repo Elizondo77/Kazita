@@ -86,7 +86,7 @@ fun KazitaEncargosScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Encargos y Clientes", fontWeight = FontWeight.Bold, fontSize = 19.sp)
                     Text(
-                        text = "Control de señas, notificaciones push y agenda de clientes.",
+                        text = "Control de señas, avisos en pantalla y agenda de clientes.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

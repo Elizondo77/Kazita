@@ -217,7 +217,7 @@ object KazitaFirebase {
             error is FirebaseAuthException && error.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ->
                 "El inicio de sesión con Google está deshabilitado en Firebase Authentication."
             error is GetCredentialException ->
-                error.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                error.message?.takeIf { it.isNotBlank() }
                     ?: "No se pudo completar el selector de cuentas Google.$shaHint"
             else -> raw.ifBlank { "No se pudo iniciar sesión con Google." }
         }

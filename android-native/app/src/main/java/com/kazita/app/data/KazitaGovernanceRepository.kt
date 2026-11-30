@@ -331,7 +331,14 @@ class KazitaGovernanceRepository(private val context: Context) {
                 userRef.update(payload).await()
             }
             return WorkspaceResolution(
-                usuario = Usuario(user.uid, email, nombre, UserRole.SUPER_USUARIO, true, null, user.photoUrl?.toString()),
+                usuario = Usuario(
+                    uid = user.uid,
+                    email = email,
+                    nombre = nombre,
+                    rol = UserRole.SUPER_USUARIO,
+                    activo = true,
+                    photoURL = user.photoUrl?.toString()
+                ),
                 negocio = null,
                 pendingActivation = false
             )

@@ -4,7 +4,6 @@ import path from 'node:path';
 const rootDir = process.cwd();
 const packageJsonPath = path.join(rootDir, 'package.json');
 const typesPath = path.join(rootDir, 'src', 'types.ts');
-const androidGradlePath = path.join(rootDir, 'android', 'app', 'build.gradle');
 const kotlinGradlePath = path.join(rootDir, 'android-native', 'app', 'build.gradle.kts');
 const kotlinModelsPath = path.join(
   rootDir,
@@ -99,13 +98,6 @@ if (!syncAndroidOnly) {
     );
     fs.writeFileSync(kotlinModelsPath, updatedKt, 'utf8');
   }
-}
-
-if (fs.existsSync(androidGradlePath)) {
-  let gradle = fs.readFileSync(androidGradlePath, 'utf8');
-  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${targetCode}`);
-  gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${targetVersion}"`);
-  fs.writeFileSync(androidGradlePath, gradle, 'utf8');
 }
 
 if (fs.existsSync(kotlinGradlePath)) {

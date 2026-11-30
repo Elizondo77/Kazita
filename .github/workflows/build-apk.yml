@@ -79,9 +79,10 @@ jobs:
         run: |
           mkdir -p release-apk
           cd android-native
+          trap 'rm -f app/release.keystore' EXIT
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
-            gradle assembleRelease --no-daemon \
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > app/release.keystore
+            gradle assembleRelease --no-daemon --stacktrace \
               -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
               -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
@@ -91,7 +92,7 @@ jobs:
             rm -f app/release.keystore
             echo "apk_mode=kotlin-release-firmado" >> "$GITHUB_OUTPUT"
           else
-            gradle assembleDebug --no-daemon
+            gradle assembleDebug --no-daemon --stacktrace
             cp app/build/outputs/apk/debug/app-debug.apk ../release-apk/kazita-android.apk
             cp app/build/outputs/apk/debug/app-debug.apk "../release-apk/kazita-v${APP_VERSION}.apk"
             echo "apk_mode=kotlin-debug-universal" >> "$GITHUB_OUTPUT"
