@@ -3,7 +3,7 @@ package com.kazita.app.ui.components
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -15,16 +15,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kazita.app.R
 import com.kazita.app.model.AccessLockReason
 import com.kazita.app.model.Negocio
+import com.kazita.app.model.NotificacionEncargo
 import com.kazita.app.model.PlataformaConfig
 import com.kazita.app.theme.CoralVibrant
 import com.kazita.app.theme.EmeraldDeep
@@ -60,6 +64,110 @@ fun shareTextEverywhere(context: Context, title: String, message: String) {
 }
 
 @Composable
+private fun KazitaStorefrontMarkCanvas(
+    modifier: Modifier = Modifier,
+    strokeColor: Color,
+    dollarColor: Color
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val unit = minOf(w, h)
+        fun x(nx: Float) = nx * unit + (w - unit) / 2f
+        fun y(ny: Float) = ny * unit + (h - unit) / 2f
+        val stroke = Stroke(
+            width = unit * 0.068f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        val thinStroke = Stroke(
+            width = unit * 0.048f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+
+        // Techo de casita y lazo hacia la etiqueta
+        val roofPath = Path().apply {
+            moveTo(x(0.11f), y(0.39f))
+            lineTo(x(0.46f), y(0.13f))
+            quadraticTo(x(0.50f), y(0.10f), x(0.54f), y(0.13f))
+            lineTo(x(0.84f), y(0.36f))
+            quadraticTo(x(0.92f), y(0.42f), x(0.87f), y(0.50f))
+            lineTo(x(0.79f), y(0.57f))
+        }
+        drawPath(roofPath, color = strokeColor, style = stroke)
+
+        // Toldo de 3 ondas
+        val awningRects = listOf(0.10f to 0.26f, 0.26f to 0.42f, 0.42f to 0.58f)
+        awningRects.forEach { (sx, ex) ->
+            drawArc(
+                color = strokeColor,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = false,
+                topLeft = Offset(x(sx), y(0.32f)),
+                size = Size((ex - sx) * unit, 0.16f * unit),
+                style = stroke
+            )
+        }
+
+        // Paredes, puerta en arco y base
+        val wallPath = Path().apply {
+            moveTo(x(0.16f), y(0.46f))
+            lineTo(x(0.16f), y(0.84f))
+            quadraticTo(x(0.16f), y(0.89f), x(0.21f), y(0.89f))
+            lineTo(x(0.27f), y(0.89f))
+            lineTo(x(0.27f), y(0.66f))
+            cubicTo(x(0.27f), y(0.59f), x(0.40f), y(0.59f), x(0.40f), y(0.66f))
+            lineTo(x(0.40f), y(0.89f))
+            lineTo(x(0.56f), y(0.89f))
+        }
+        drawPath(wallPath, color = strokeColor, style = stroke)
+
+        // Etiqueta inclinada
+        val tagPath = Path().apply {
+            moveTo(x(0.66f), y(0.49f))
+            quadraticTo(x(0.685f), y(0.465f), x(0.725f), y(0.465f))
+            lineTo(x(0.825f), y(0.465f))
+            quadraticTo(x(0.875f), y(0.465f), x(0.875f), y(0.515f))
+            lineTo(x(0.875f), y(0.615f))
+            quadraticTo(x(0.875f), y(0.655f), x(0.85f), y(0.68f))
+            lineTo(x(0.69f), y(0.84f))
+            quadraticTo(x(0.645f), y(0.885f), x(0.60f), y(0.84f))
+            lineTo(x(0.495f), y(0.735f))
+            quadraticTo(x(0.45f), y(0.69f), x(0.495f), y(0.645f))
+            close()
+        }
+        drawPath(tagPath, color = strokeColor, style = stroke)
+
+        // Ojal de la etiqueta
+        drawCircle(
+            color = strokeColor,
+            radius = unit * 0.036f,
+            center = Offset(x(0.775f), y(0.565f)),
+            style = thinStroke
+        )
+
+        // Signo $ en coral vibrante
+        drawLine(
+            color = dollarColor,
+            start = Offset(x(0.66f), y(0.58f)),
+            end = Offset(x(0.66f), y(0.78f)),
+            strokeWidth = unit * 0.046f,
+            cap = StrokeCap.Round
+        )
+        val sPath = Path().apply {
+            moveTo(x(0.705f), y(0.616f))
+            cubicTo(x(0.69f), y(0.596f), x(0.635f), y(0.594f), x(0.618f), y(0.622f))
+            cubicTo(x(0.603f), y(0.647f), x(0.63f), y(0.667f), x(0.66f), y(0.676f))
+            cubicTo(x(0.69f), y(0.685f), x(0.717f), y(0.705f), x(0.702f), y(0.732f))
+            cubicTo(x(0.685f), y(0.76f), x(0.63f), y(0.758f), x(0.615f), y(0.738f))
+        }
+        drawPath(sPath, color = dollarColor, style = thinStroke)
+    }
+}
+
+@Composable
 fun KazitaAppIconImage(
     size: Dp = 36.dp,
     inverted: Boolean = false
@@ -71,15 +179,16 @@ fun KazitaAppIconImage(
             .clip(shape)
             .background(EmeraldDeep)
             .then(
-                if (inverted) Modifier.border(1.dp, Color.White.copy(alpha = 0.25f), shape)
+                if (inverted) Modifier.border(1.dp, Color.White.copy(alpha = 0.28f), shape)
                 else Modifier
             )
+            .padding(size * 0.16f),
+        contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.kazita_app_icon),
-            contentDescription = "kazita",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+        KazitaStorefrontMarkCanvas(
+            modifier = Modifier.fillMaxSize(),
+            strokeColor = Color(0xFFF8FAFC),
+            dollarColor = CoralVibrant
         )
     }
 }
@@ -89,22 +198,37 @@ fun KazitaBrandLogoImage(
     width: Dp = 148.dp,
     height: Dp = 108.dp
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    Box(
+    val shape = RoundedCornerShape((height.value * 0.18f).dp)
+    BoxWithConstraints(
         modifier = Modifier
             .width(width)
             .height(height)
             .clip(shape)
-            .background(Color(0xFFE5E7EB))
-            .border(1.dp, Color.White.copy(alpha = 0.25f), shape),
+            .background(Color(0xFFF8FAFC))
+            .border(1.dp, EmeraldDeep.copy(alpha = 0.14f), shape)
+            .padding(vertical = height * 0.09f, horizontal = width * 0.08f),
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.kazita_brand_logo),
-            contentDescription = "Logo kazita",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+        val markSize = maxHeight * 0.58f
+        val textSp = (maxHeight.value * 0.26f).coerceIn(11f, 30f).sp
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            KazitaStorefrontMarkCanvas(
+                modifier = Modifier.size(markSize),
+                strokeColor = EmeraldDeep,
+                dollarColor = CoralVibrant
+            )
+            Text(
+                text = "kazita",
+                color = EmeraldDeep,
+                fontSize = textSp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.6).sp,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -210,9 +334,53 @@ fun KazitaOwnerExpiryNotice(
 }
 
 @Composable
+fun KazitaPushNotificationBanner(
+    notif: NotificacionEncargo?,
+    onOpenEncargos: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    if (notif == null) return
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7ED)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, CoralVibrant.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = CoralVibrant)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = notif.titulo.ifBlank { "Nuevo encargo recibido" },
+                    color = Color(0xFF0F172A),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Text(
+                    text = notif.cuerpo,
+                    color = Color(0xFF475569),
+                    fontSize = 12.sp
+                )
+            }
+            TextButton(onClick = onOpenEncargos) {
+                Text("Ver", color = EmeraldDeep, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            IconButton(onClick = onDismiss) {
+                Icon(Icons.Rounded.Close, contentDescription = "Cerrar", tint = Color(0xFF64748B))
+            }
+        }
+    }
+}
+
+@Composable
 fun KazitaBlockedScreen(
     reason: AccessLockReason,
     userEmail: String?,
+    authError: String? = null,
     negocio: Negocio?,
     plataformaConfig: PlataformaConfig,
     offlineHours: Double,
@@ -221,6 +389,9 @@ fun KazitaBlockedScreen(
     onSignOut: () -> Unit
 ) {
     val (title, subtitle) = when (reason) {
+        AccessLockReason.AUTH_ERROR ->
+            "No pudimos validar tu ingreso con Google" to (authError?.ifBlank { null }
+                ?: "Ocurrió un error al consultar tu comercio o permisos en Firebase. Reintenta conexión o verifica que el correo esté habilitado.")
         AccessLockReason.PENDING_ACTIVATION ->
             "Cuenta pendiente de habilitación" to "El correo ${userEmail ?: ""} aún no fue habilitado por el Super Usuario o Dueño."
         AccessLockReason.UPDATE_REQUIRED ->

@@ -1,4 +1,5 @@
 import type {
+  Cliente,
   Encargo,
   KazitaStoreConfig,
   Producto,
@@ -219,6 +220,52 @@ export function createInitialVentas(): Venta[] {
   ];
 }
 
+export function createInitialClientes(): Cliente[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'cli_lucia',
+      nombre: 'Lucía Fernández',
+      telefono: '5491155501122',
+      email: 'lucia.f@cliente.app',
+      notas: 'Prefiere retiros por la tarde y avisos por WhatsApp.',
+      vendedorAsignadoId: 'vend_sofia',
+      vendedorAsignadoNombre: 'Sofía Mendoza',
+      totalEncargos: 1,
+      ultimoEncargoMs: now - 1000 * 60 * 50,
+      ownerId: 'kazita_owner',
+      createdAtMs: now - 1000 * 60 * 60 * 48,
+      updatedAtMs: now - 1000 * 60 * 50,
+    },
+    {
+      id: 'cli_martin',
+      nombre: 'Martín Gómez',
+      telefono: '5491155503344',
+      notas: 'Cliente frecuente de mochilas y accesorios.',
+      vendedorAsignadoId: 'vend_sofia',
+      vendedorAsignadoNombre: 'Sofía Mendoza',
+      totalEncargos: 1,
+      ultimoEncargoMs: now - 1000 * 60 * 140,
+      ownerId: 'kazita_owner',
+      createdAtMs: now - 1000 * 60 * 60 * 72,
+      updatedAtMs: now - 1000 * 60 * 140,
+    },
+    {
+      id: 'cli_camila',
+      nombre: 'Camila Duarte',
+      telefono: '5491155507788',
+      notas: 'Solicita envío con mensajería al confirmar saldo.',
+      vendedorAsignadoId: 'vend_carlos',
+      vendedorAsignadoNombre: 'Carlos Ramírez',
+      totalEncargos: 1,
+      ultimoEncargoMs: now - 1000 * 60 * 260,
+      ownerId: 'kazita_owner',
+      createdAtMs: now - 1000 * 60 * 60 * 96,
+      updatedAtMs: now - 1000 * 60 * 260,
+    },
+  ];
+}
+
 export function createInitialEncargos(): Encargo[] {
   const now = Date.now();
   return [
@@ -230,6 +277,7 @@ export function createInitialEncargos(): Encargo[] {
       precioUnitario: 2900,
       totalEncargo: 2900,
       montoSena: 0,
+      clienteId: 'cli_lucia',
       clienteNombre: 'Lucía Fernández',
       clienteTelefono: '5491155501122',
       origen: 'catalogo',
@@ -249,6 +297,7 @@ export function createInitialEncargos(): Encargo[] {
       precioUnitario: 980,
       totalEncargo: 1960,
       montoSena: 600,
+      clienteId: 'cli_martin',
       clienteNombre: 'Martín Gómez',
       clienteTelefono: '5491155503344',
       origen: 'manual',
@@ -268,6 +317,7 @@ export function createInitialEncargos(): Encargo[] {
       precioUnitario: 2900,
       totalEncargo: 2900,
       montoSena: 1000,
+      clienteId: 'cli_camila',
       clienteNombre: 'Camila Duarte',
       clienteTelefono: '5491155507788',
       origen: 'catalogo',

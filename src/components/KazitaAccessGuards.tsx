@@ -98,6 +98,7 @@ export function KazitaUpdateBanner({ config, onDismiss }: KazitaUpdateBannerProp
 }
 
 export type AccessLockReason =
+  | 'auth_error'
   | 'pending_activation'
   | 'account_blocked'
   | 'license_expired'
@@ -107,6 +108,7 @@ export type AccessLockReason =
 interface KazitaBlockedScreenProps {
   reason: AccessLockReason;
   userEmail?: string | null;
+  authError?: string | null;
   negocio?: Negocio | null;
   plataformaConfig?: PlataformaConfig | null;
   offlineHours?: number;
@@ -118,6 +120,7 @@ interface KazitaBlockedScreenProps {
 export function KazitaBlockedScreen({
   reason,
   userEmail,
+  authError,
   negocio,
   plataformaConfig,
   offlineHours,
@@ -126,6 +129,14 @@ export function KazitaBlockedScreen({
   onRetryConnection,
 }: KazitaBlockedScreenProps) {
   const copy = {
+    auth_error: {
+      icon: ShieldAlert,
+      title: 'No se pudo completar el ingreso con Google',
+      body:
+        authError ||
+        `Ocurrió un error verificando la cuenta ${userEmail || 'de Google'} en Firestore. Revisa tu conexión o los permisos de la cuenta e intenta nuevamente.`,
+      actionLabel: 'Reintentar validación',
+    },
     pending_activation: {
       icon: ShieldAlert,
       title: 'Cuenta pendiente de habilitación',

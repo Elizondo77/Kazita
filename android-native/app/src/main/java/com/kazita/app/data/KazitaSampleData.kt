@@ -162,6 +162,51 @@ object KazitaSampleData {
         )
     }
 
+    fun initialClientes(): List<Cliente> {
+        val now = System.currentTimeMillis()
+        return listOf(
+            Cliente(
+                id = "cli_lucia_fernandez",
+                negocioId = "neg_almacen_el_paso",
+                nombre = "Lucía Fernández",
+                telefono = "5491155501122",
+                email = "lucia.fernandez@ejemplo.com",
+                notas = "Prefiere retiro después de las 18h.",
+                vendedorAsignadoId = "vend_sofia",
+                vendedorAsignadoNombre = "Sofía Mendoza",
+                totalEncargos = 1,
+                ultimoEncargoMs = now - 50 * 60_000L,
+                createdAtMs = now - 5 * DAY_MS,
+                updatedAtMs = now - 50 * 60_000L
+            ),
+            Cliente(
+                id = "cli_martin_gomez",
+                negocioId = "neg_almacen_el_paso",
+                nombre = "Martín Gómez",
+                telefono = "5491155503344",
+                notas = "Cliente frecuente de accesorios técnicos.",
+                vendedorAsignadoId = "vend_sofia",
+                vendedorAsignadoNombre = "Sofía Mendoza",
+                totalEncargos = 1,
+                ultimoEncargoMs = now - 140 * 60_000L,
+                createdAtMs = now - 3 * DAY_MS,
+                updatedAtMs = now - 140 * 60_000L
+            ),
+            Cliente(
+                id = "cli_camila_duarte",
+                negocioId = "neg_almacen_el_paso",
+                nombre = "Camila Duarte",
+                telefono = "5491155507788",
+                vendedorAsignadoId = "vend_carlos",
+                vendedorAsignadoNombre = "Carlos Ramírez",
+                totalEncargos = 1,
+                ultimoEncargoMs = now - 260 * 60_000L,
+                createdAtMs = now - 2 * DAY_MS,
+                updatedAtMs = now - 260 * 60_000L
+            )
+        )
+    }
+
     fun initialEncargos(): List<Encargo> {
         val now = System.currentTimeMillis()
         return listOf(
@@ -173,6 +218,7 @@ object KazitaSampleData {
                 precioUnitario = 2900.0,
                 totalEncargo = 2900.0,
                 montoSena = 0.0,
+                clienteId = "cli_lucia_fernandez",
                 clienteNombre = "Lucía Fernández",
                 clienteTelefono = "5491155501122",
                 origen = "catalogo",
@@ -192,6 +238,7 @@ object KazitaSampleData {
                 precioUnitario = 980.0,
                 totalEncargo = 1960.0,
                 montoSena = 600.0,
+                clienteId = "cli_martin_gomez",
                 clienteNombre = "Martín Gómez",
                 clienteTelefono = "5491155503344",
                 origen = "manual",
@@ -211,6 +258,7 @@ object KazitaSampleData {
                 precioUnitario = 2900.0,
                 totalEncargo = 2900.0,
                 montoSena = 1000.0,
+                clienteId = "cli_camila_duarte",
                 clienteNombre = "Camila Duarte",
                 clienteTelefono = "5491155507788",
                 origen = "catalogo",

@@ -1,4 +1,60 @@
 <?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/kazita_app_icon"
-    android:inset="10%" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Techo de casita y lazo continuo hacia la etiqueta -->
+    <path
+        android:pathData="M28,45 L49.5,29.5 Q52,27.8 54.5,29.5 L73,43.5 Q77.5,47 74.5,52 L69.5,56.2"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+
+    <!-- Toldo ondulado de tres arcos -->
+    <path
+        android:pathData="M27.5,45.5 A4.9,4.9 0 0,0 37.3,45.5 A4.9,4.9 0 0,0 47.1,45.5 A4.9,4.9 0 0,0 56.9,45.5"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+
+    <!-- Pared izquierda, puerta en arco y piso -->
+    <path
+        android:pathData="M31,49.8 L31,73.5 Q31,76.5 34,76.5 L38,76.5 L38,62.5 A3.8,3.8 0 0,1 45.6,62.5 L45.6,76.5 L55.5,76.5"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+
+    <!-- Etiqueta de precio inclinada -->
+    <path
+        android:pathData="M61.5,51.2 Q63,49.8 65.5,49.8 L71.5,49.8 Q74.5,49.8 74.5,52.8 L74.5,58.8 Q74.5,61.3 73.1,62.8 L63.2,72.7 Q60.5,75.4 57.8,72.7 L51.4,66.3 Q48.7,63.6 51.4,60.9 Z"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+
+    <!-- Ojal de etiqueta -->
+    <path
+        android:pathData="M68.5,53.7 A2.1,2.1 0 1,1 68.49,53.7 Z"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.0" />
+
+    <!-- Signo $ en coral vibrante -->
+    <path
+        android:pathData="M61.5,56.8 L61.5,68.8"
+        android:strokeColor="#F97316"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
+    <path
+        android:pathData="M64.2,59.0 C63.4,57.9 60.0,57.8 59.0,59.4 C58.1,60.9 59.8,62.1 61.5,62.6 C63.2,63.1 64.9,64.3 64.0,65.9 C63.0,67.5 59.6,67.4 58.8,66.3"
+        android:strokeColor="#F97316"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+</vector>

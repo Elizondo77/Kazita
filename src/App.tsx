@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   ArrowLeft,
+  Bell,
   ClipboardList,
   Clock,
   Globe,
@@ -18,8 +19,15 @@ import {
 import { auth, signInWithGoogle, signOutUser, testConnection } from './firebase';
 import { useTheme } from './hooks/useTheme';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
-import { useKazitaStore } from './services/kazitaStore';
+import { useKazitaStore, type CreateEncargoPayload } from './services/kazitaStore';
 import { normalizeCatalogoSlug } from './services/firestoreService';
+import { getFriendlyErrorMessage } from './utils/errorMessages';
+import {
+  enviarNotificacionEncargo,
+  marcarNotificacionEncargoLeida,
+  registrarDispositivoFcm,
+  subscribeNotificacionesEncargo,
+} from './services/fcmNotificationService';
 import {
   DEFAULT_PLATAFORMA_CONFIG,
   deleteNegocio,
@@ -228,6 +236,15 @@ export default function App() {
   const [downloadPageOpen, setDownloadPageOpen] = useState<boolean>(() =>
     parseDownloadRouteFromLocation()
   );
+  const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>(() => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    return Notification.permission;
+  });
+  const [liveEncargoToast, setLiveEncargoToast] = useState<{
+    id: string;
+    titulo: string;
+    cuerpo: string;
+  } | null>(null);
 
   useEffect(() => {
     saveDemoGovernance(demoGov);
@@ -290,7 +307,12 @@ export default function App() {
         recordLastOnlineSync();
       } catch (err) {
         if (!active) return;
-        setAuthError(err instanceof Error ? err.message : 'Error verificando tu acceso con Google.');
+        setAuthError(
+          getFriendlyErrorMessage(
+            err,
+            'No se pudo validar tu cuenta de Google en Firestore. Revisa tu conexión o permisos.'
+          )
+        );
       } finally {
         if (active) {
           setAuthBusy(false);
@@ -389,7 +411,9 @@ export default function App() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
+      setAuthError(
+        getFriendlyErrorMessage(err, 'No se pudo iniciar sesión con Google.')
+      );
     } finally {
       setAuthBusy(false);
     }
@@ -562,6 +586,110 @@ export default function App() {
     [store.vendedores, store.activeVendedorId]
   );
 
+  // Register Web FCM Push Device + Live Owner/Seller Encargo Notification Listener
+  useEffect(() => {
+    if (!firebaseUser || !liveUsuario || !liveUsuario.activo) return;
+    const isOwner = liveUsuario.rol === 'admin';
+    const targetNegocioId = resolvedOwnStore?.id || liveUsuario.negocioId || '';
+    if (!targetNegocioId) return;
+
+    let unsubForeground: (() => void) | undefined;
+    void registrarDispositivoFcm({
+      uid: liveUsuario.uid,
+      email: liveUsuario.email,
+      rol: liveUsuario.rol,
+      negocioId: targetNegocioId,
+      vendedorId: activeVendedor?.id || liveUsuario.uid,
+      interactive: false,
+      onForegroundMessage: (payload) => {
+        setLiveEncargoToast({
+          id: payload.data?.encargoId || `fcm_${Date.now()}`,
+          titulo: payload.title,
+          cuerpo: payload.body,
+        });
+      },
+    }).then((res) => {
+      setPushStatus(res.status);
+      unsubForeground = res.unsubscribeForeground;
+    });
+
+    const unsubNotifs = subscribeNotificacionesEncargo({
+      negocioId: targetNegocioId,
+      isOwner,
+      userUid: liveUsuario.uid,
+      userEmail: liveUsuario.email,
+      onNotificacion: (notif) => {
+        setLiveEncargoToast({
+          id: notif.id,
+          titulo: notif.titulo,
+          cuerpo: notif.cuerpo,
+        });
+      },
+    });
+
+    return () => {
+      unsubForeground?.();
+      unsubNotifs();
+    };
+  }, [firebaseUser, liveUsuario, resolvedOwnStore?.id, activeVendedor?.id]);
+
+  const handleEnablePushNotifications = useCallback(async () => {
+    if (!liveUsuario) {
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        const perm = await Notification.requestPermission();
+        setPushStatus(perm);
+      }
+      return;
+    }
+    const targetNegocioId = resolvedOwnStore?.id || liveUsuario.negocioId;
+    const res = await registrarDispositivoFcm({
+      uid: liveUsuario.uid,
+      email: liveUsuario.email,
+      rol: liveUsuario.rol,
+      negocioId: targetNegocioId,
+      vendedorId: activeVendedor?.id || liveUsuario.uid,
+      interactive: true,
+    });
+    setPushStatus(res.status);
+  }, [liveUsuario, resolvedOwnStore?.id, activeVendedor?.id]);
+
+  const handleCrearEncargoWithPush = useCallback(
+    (payload: CreateEncargoPayload) => {
+      const created = store.crearEncargo(payload);
+      const targetSeller = store.vendedores.find((v) => v.id === created.vendedorId);
+      const targetNegocioId =
+        resolvedOwnStore?.id || liveNegocio?.id || activeStoreId;
+      const targetDuenoEmail =
+        resolvedOwnStore?.duenoPrincipalEmail ||
+        liveNegocio?.duenoPrincipalEmail ||
+        demoGov.negocios[0]?.duenoPrincipalEmail;
+
+      void enviarNotificacionEncargo({
+        encargo: created,
+        negocioId: targetNegocioId,
+        duenoEmail: targetDuenoEmail,
+        vendedorEmail: targetSeller?.email,
+        storeName: activeStoreNameOverride || store.config.nombreComercio,
+      });
+
+      setLiveEncargoToast({
+        id: created.id,
+        titulo: `Nuevo encargo: ${created.cantidad}x ${created.productoNombre}`,
+        cuerpo: `Cliente ${created.clienteNombre} · Avisando al Dueño y a ${created.vendedorNombre}`,
+      });
+
+      return created;
+    },
+    [
+      store,
+      resolvedOwnStore,
+      liveNegocio,
+      activeStoreId,
+      demoGov.negocios,
+      activeStoreNameOverride,
+    ]
+  );
+
   // Public Client Catalog Direct Route (/c/:slug)
   if (publicCatalogSlug) {
     return (
@@ -572,7 +700,7 @@ export default function App() {
         isDark={isDark}
         onToggleTheme={toggleTheme}
         onRegistrarVenta={store.registrarVenta}
-        onCrearEncargo={store.crearEncargo}
+        onCrearEncargo={handleCrearEncargoWithPush}
         onExitCatalog={exitFullScreenCatalog}
         onNavigateToEncargos={() => {
           exitFullScreenCatalog();
@@ -618,6 +746,7 @@ export default function App() {
   if (!firebaseUser && !demoMode) {
     return (
       <AuthGate
+        externalError={authError}
         onOpenDownloadPage={openDownloadPage}
         onEnterDemoRole={(selectedRole) => {
           setDemoMode(true);
@@ -666,7 +795,9 @@ export default function App() {
   // Evaluate Access Locks for Business Owners & Sellers (NEVER blocks Super Usuario)
   let lockReason: AccessLockReason | null = null;
   if (!effectiveSuperUsuario) {
-    if (isAuthenticatedMode && (pendingActivation || !activeNegocio || !liveUsuario?.activo)) {
+    if (isAuthenticatedMode && !liveUsuario && authError) {
+      lockReason = 'auth_error';
+    } else if (isAuthenticatedMode && (pendingActivation || !activeNegocio || !liveUsuario?.activo)) {
       lockReason = 'pending_activation';
     } else if (isUpdateRequired(activePlataformaConfig)) {
       lockReason = 'update_required';
@@ -684,6 +815,7 @@ export default function App() {
       <KazitaBlockedScreen
         reason={lockReason}
         userEmail={firebaseUser?.email}
+        authError={authError}
         negocio={activeNegocio}
         plataformaConfig={activePlataformaConfig}
         offlineHours={offlineStatus.elapsedHours}
@@ -691,6 +823,7 @@ export default function App() {
         onRetryConnection={() => {
           setSimulatedOfflineHours(null);
           if (isAuthenticatedMode) {
+            setAuthError(null);
             setWorkspaceRetryNonce((n) => n + 1);
           } else {
             window.location.reload();
@@ -1019,6 +1152,45 @@ export default function App() {
         </header>
 
         <main className="flex-1 p-4 sm:p-8 pb-24 lg:pb-10 max-w-7xl w-full mx-auto space-y-5">
+          {liveEncargoToast && (
+            <div
+              role="status"
+              className="bg-[#064E3B] dark:bg-[#053D2E] text-white border border-emerald-400/30 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-sm"
+            >
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <Bell className="w-4 h-4 text-[#F97316] shrink-0 mt-0.5 sm:mt-0" />
+                <div className="text-xs min-w-0">
+                  <div className="font-bold text-white truncate">{liveEncargoToast.titulo}</div>
+                  <div className="text-emerald-100/90 truncate">{liveEncargoToast.cuerpo}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void marcarNotificacionEncargoLeida(liveEncargoToast.id);
+                    setLiveEncargoToast(null);
+                    setActiveTab('encargos');
+                  }}
+                  className="min-h-[32px] px-3 py-1 text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl cursor-pointer"
+                >
+                  Ver Encargo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void marcarNotificacionEncargoLeida(liveEncargoToast.id);
+                    setLiveEncargoToast(null);
+                  }}
+                  aria-label="Cerrar notificación"
+                  className="p-1 text-emerald-200 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {!updateBannerDismissed && (
             <KazitaUpdateBanner
               config={activePlataformaConfig}
@@ -1093,10 +1265,14 @@ export default function App() {
               role={effectiveBusinessRole}
               storeName={storeDisplayName}
               encargos={store.encargos}
+              clientes={store.clientes}
               productos={store.productos}
+              vendedores={store.vendedores}
               activeVendedor={activeVendedor}
-              onCrearEncargo={store.crearEncargo}
+              onCrearEncargo={handleCrearEncargoWithPush}
               onActualizarEncargo={store.actualizarEncargo}
+              onSaveCliente={store.saveCliente}
+              onDeleteCliente={store.deleteCliente}
               preselectProductId={preselectEncargoProdId}
               onClearPreselect={() => setPreselectEncargoProdId(null)}
             />
@@ -1110,7 +1286,7 @@ export default function App() {
               isDark={isDark}
               onToggleTheme={toggleTheme}
               onRegistrarVenta={store.registrarVenta}
-              onCrearEncargo={store.crearEncargo}
+              onCrearEncargo={handleCrearEncargoWithPush}
               onNavigateToEncargos={() => setActiveTab('encargos')}
               onOpenFullScreenRoute={openFullScreenCatalog}
               embedded
@@ -1181,6 +1357,8 @@ export default function App() {
                 authBusy={authBusy}
                 authError={authError}
                 demoMode={demoMode}
+                pushStatus={pushStatus}
+                onEnablePushNotifications={handleEnablePushNotifications}
               />
 
               {demoMode && activeNegocio && (

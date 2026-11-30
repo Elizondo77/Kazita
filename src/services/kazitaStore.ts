@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type {
+  Cliente,
   Encargo,
   EstadoEncargo,
   KazitaRole,
@@ -10,6 +11,7 @@ import type {
   VentaItem,
 } from '../types';
 import {
+  createInitialClientes,
   createInitialEncargos,
   createInitialProductos,
   createInitialVendedores,
@@ -31,6 +33,7 @@ export interface KazitaStateSnapshot {
   vendedores: Vendedor[];
   ventas: Venta[];
   encargos: Encargo[];
+  clientes: Cliente[];
   activeVendedorId: string;
 }
 
@@ -119,6 +122,7 @@ function createOwnCentralStarterSnapshot(storeName = 'Kazita Tienda Central'): K
       },
     ],
     encargos: [],
+    clientes: [],
     activeVendedorId: 'vend_central_dueno',
   };
 }
@@ -134,6 +138,7 @@ function createDefaultSnapshot(storeId = 'neg_almacen_el_paso', overrideStoreNam
       vendedores: createInitialVendedores(),
       ventas: createInitialVentas(),
       encargos: createInitialEncargos(),
+      clientes: createInitialClientes(),
       activeVendedorId: 'vend_sofia',
     };
   }
@@ -165,6 +170,7 @@ function createDefaultSnapshot(storeId = 'neg_almacen_el_paso', overrideStoreNam
     ],
     ventas: [],
     encargos: [],
+    clientes: [],
     activeVendedorId: ownerSellerId,
   };
 }
@@ -205,6 +211,11 @@ function loadSnapshot(storeId: string, overrideStoreName?: string): KazitaStateS
       vendedores: parsed.vendedores,
       ventas: parsed.ventas,
       encargos: parsed.encargos,
+      clientes: Array.isArray(parsed.clientes)
+        ? parsed.clientes
+        : storeId === 'neg_almacen_el_paso'
+          ? createInitialClientes()
+          : [],
       activeVendedorId: parsed.activeVendedorId || parsed.vendedores[0]?.id || 'vend_sofia',
     };
   } catch {
@@ -215,12 +226,22 @@ function loadSnapshot(storeId: string, overrideStoreName?: string): KazitaStateS
 export interface CreateEncargoPayload {
   productoId: string;
   cantidad: number;
+  clienteId?: string;
   clienteNombre: string;
   clienteTelefono: string;
   montoSena?: number;
   notaConsulta?: string;
   origen: 'catalogo' | 'manual';
   vendedorId?: string;
+}
+
+export interface SaveClientePayload {
+  id?: string;
+  nombre: string;
+  telefono: string;
+  email?: string;
+  notas?: string;
+  vendedorAsignadoId?: string;
 }
 
 export interface SaveProductoPayload {
@@ -545,20 +566,68 @@ export function useKazitaStore(activeStoreId = 'neg_almacen_el_paso', overrideSt
         Math.max(0, Number(payload.montoSena) || 0)
       );
       const now = Date.now();
+      const cleanName = payload.clienteNombre.trim();
+      const cleanPhone = payload.clienteTelefono.trim();
+      const normalizedDigits = normalizeWhatsappDigits(cleanPhone);
+
+      const matchedCliente =
+        (payload.clienteId && prev.clientes.find((c) => c.id === payload.clienteId)) ||
+        prev.clientes.find((c) => {
+          const digits = normalizeWhatsappDigits(c.telefono);
+          return (
+            (normalizedDigits.length >= 6 && digits === normalizedDigits) ||
+            c.nombre.trim().toLowerCase() === cleanName.toLowerCase()
+          );
+        });
+
+      const resolvedClienteId = matchedCliente?.id || createDocumentId('cli');
+      const nextClientes: Cliente[] = matchedCliente
+        ? prev.clientes.map((c) =>
+            c.id === matchedCliente.id
+              ? {
+                  ...c,
+                  nombre: cleanName || c.nombre,
+                  telefono: cleanPhone || c.telefono,
+                  vendedorAsignadoId: seller?.id || c.vendedorAsignadoId,
+                  vendedorAsignadoNombre: seller?.nombre || c.vendedorAsignadoNombre,
+                  totalEncargos: c.totalEncargos + 1,
+                  ultimoEncargoMs: now,
+                  updatedAtMs: now,
+                }
+              : c
+          )
+        : [
+            {
+              id: resolvedClienteId,
+              negocioId: normalizedStoreId,
+              nombre: cleanName,
+              telefono: cleanPhone,
+              vendedorAsignadoId: seller?.id,
+              vendedorAsignadoNombre: seller?.nombre,
+              totalEncargos: 1,
+              ultimoEncargoMs: now,
+              ownerId: 'kazita_owner',
+              createdAtMs: now,
+              updatedAtMs: now,
+            },
+            ...prev.clientes,
+          ];
 
       const estado: EstadoEncargo =
         montoSena > 0 ? 'senado_consulta' : 'pendiente_sena';
 
       created = {
         id: createDocumentId('enc'),
+        negocioId: normalizedStoreId,
         productoId: payload.productoId,
         productoNombre: prod?.nombre || 'Producto por encargo',
         cantidad,
         precioUnitario,
         totalEncargo,
         montoSena,
-        clienteNombre: payload.clienteNombre.trim(),
-        clienteTelefono: payload.clienteTelefono.trim(),
+        clienteId: resolvedClienteId,
+        clienteNombre: cleanName,
+        clienteTelefono: cleanPhone,
         origen: payload.origen,
         estado,
         notaConsulta:
@@ -576,6 +645,7 @@ export function useKazitaStore(activeStoreId = 'neg_almacen_el_paso', overrideSt
       return {
         ...prev,
         encargos: [created, ...prev.encargos],
+        clientes: nextClientes,
       };
     });
 
@@ -583,6 +653,50 @@ export function useKazitaStore(activeStoreId = 'neg_almacen_el_paso', overrideSt
       throw new Error('No se pudo crear el encargo.');
     }
     return created;
+  }, [normalizedStoreId]);
+
+  const saveCliente = useCallback(
+    (input: SaveClientePayload): Cliente => {
+      const now = Date.now();
+      const id = input.id || createDocumentId('cli');
+      let savedCliente: Cliente | null = null;
+      setSnapshot((prev) => {
+        const existing = prev.clientes.find((c) => c.id === id);
+        const seller = prev.vendedores.find((v) => v.id === input.vendedorAsignadoId);
+        const next: Cliente = {
+          id,
+          negocioId: normalizedStoreId,
+          nombre: input.nombre.trim(),
+          telefono: input.telefono.trim(),
+          email: input.email?.trim() || undefined,
+          notas: input.notas?.trim() || undefined,
+          vendedorAsignadoId: seller?.id || input.vendedorAsignadoId || existing?.vendedorAsignadoId,
+          vendedorAsignadoNombre: seller?.nombre || existing?.vendedorAsignadoNombre,
+          totalEncargos: existing?.totalEncargos ?? 0,
+          ultimoEncargoMs: existing?.ultimoEncargoMs,
+          ownerId: existing?.ownerId || 'kazita_owner',
+          createdAtMs: existing?.createdAtMs ?? now,
+          updatedAtMs: now,
+        };
+        savedCliente = next;
+        const nextClientes = existing
+          ? prev.clientes.map((c) => (c.id === id ? next : c))
+          : [next, ...prev.clientes];
+        return { ...prev, clientes: nextClientes };
+      });
+      if (!savedCliente) {
+        throw new Error('No se pudo guardar el cliente.');
+      }
+      return savedCliente;
+    },
+    [normalizedStoreId]
+  );
+
+  const deleteCliente = useCallback((clienteId: string) => {
+    setSnapshot((prev) => ({
+      ...prev,
+      clientes: prev.clientes.filter((c) => c.id !== clienteId),
+    }));
   }, []);
 
   const actualizarEncargo = useCallback(
@@ -722,6 +836,7 @@ export function useKazitaStore(activeStoreId = 'neg_almacen_el_paso', overrideSt
     vendedores: snapshot.vendedores,
     ventas: snapshot.ventas,
     encargos: snapshot.encargos,
+    clientes: snapshot.clientes,
     activeVendedorId: snapshot.activeVendedorId,
     role,
     sellerPrivacyUnlocked,
@@ -739,6 +854,8 @@ export function useKazitaStore(activeStoreId = 'neg_almacen_el_paso', overrideSt
     anularVenta,
     crearEncargo,
     actualizarEncargo,
+    saveCliente,
+    deleteCliente,
     saveVendedor,
     resetDemoData,
   };

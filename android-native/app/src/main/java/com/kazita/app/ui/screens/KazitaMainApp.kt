@@ -100,6 +100,7 @@ fun KazitaMainApp(
         KazitaBlockedScreen(
             reason = lockReason,
             userEmail = state.firebaseUser?.email,
+            authError = state.authError,
             negocio = activeNegocio,
             plataformaConfig = state.plataformaConfig,
             offlineHours = vm.offlineStatus().elapsedHours,
@@ -255,6 +256,14 @@ fun KazitaMainApp(
     ) { padding ->
         Column(modifier = Modifier.padding(padding)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                KazitaPushNotificationBanner(
+                    notif = state.latestPushNotif,
+                    onOpenEncargos = {
+                        vm.dismissPushNotif()
+                        vm.setTab(KazitaTab.ENCARGOS)
+                    },
+                    onDismiss = { vm.dismissPushNotif() }
+                )
                 if (!state.updateBannerDismissed) {
                     KazitaUpdateBanner(
                         config = state.plataformaConfig,
@@ -309,13 +318,19 @@ fun KazitaMainApp(
                     storeName = storeName,
                     encargos = state.snapshot.encargos,
                     productos = state.snapshot.productos,
+                    clientes = state.snapshot.clientes,
+                    vendedores = state.snapshot.vendedores,
                     activeVendedor = activeVendedor,
-                    onCrearEncargo = { pid, qty, cli, tel, sena, nota ->
-                        vm.crearEncargo(pid, qty, cli, tel, sena, nota, "manual", activeVendedor?.id)
+                    onCrearEncargo = { pid, qty, cli, tel, sena, nota, clienteId ->
+                        vm.crearEncargo(pid, qty, cli, tel, sena, nota, "manual", activeVendedor?.id, clienteId)
                     },
                     onActualizarEncargo = { id, sena, est, nota, aprob ->
                         vm.actualizarEncargo(id, sena, est, nota, aprob)
-                    }
+                    },
+                    onSaveCliente = { id, nombre, tel, email, notas, vendId ->
+                        vm.saveCliente(id, nombre, tel, email, notas, vendId)
+                    },
+                    onDeleteCliente = { vm.deleteCliente(it) }
                 )
 
                 KazitaTab.CATALOGO -> KazitaCatalogoVivoScreen(
@@ -324,7 +339,7 @@ fun KazitaMainApp(
                     vendedores = state.snapshot.vendedores,
                     onRegistrarVentaCatalogo = { vid, cart -> vm.registrarVenta(vid, cart, "catalogo") },
                     onCrearEncargoCatalogo = { pid, qty, cli, tel, vid ->
-                        vm.crearEncargo(pid, qty, cli, tel, 0.0, "Pedido desde Catálogo en Vivo", "catalogo", vid)
+                        vm.crearEncargo(pid, qty, cli, tel, 0.0, "Pedido desde Catálogo en Vivo", "catalogo", vid, null)
                     }
                 )
 
@@ -351,6 +366,9 @@ fun KazitaMainApp(
                     gearEarningsUnlocked = state.gearEarningsUnlocked,
                     demoMode = state.demoMode,
                     userEmail = state.firebaseUser?.email,
+                    fcmToken = state.fcmToken,
+                    feedbackMessage = state.feedbackMessage,
+                    onActivatePush = { vm.activarPushNotificaciones() },
                     onUnlockGear = { vm.unlockGearEarnings(it) },
                     onLockGear = { vm.lockGearEarnings() },
                     onUpdateConfig = { n, s, wa, msg, pin, hide, reqPin ->

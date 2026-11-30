@@ -121,3 +121,85 @@ test('Public Catalog & Storefronts: anonymous customers can read active items an
   assert.equal(simulateTiendaPublicaAccess('write', true, 'vend_1', 'vendedor', 'vend_1', true), 'ALLOW');
 });
 
+function simulateInvitedUsuarioSync(
+  authEmail: string,
+  emailVerified: boolean,
+  isPrimaryOwner: boolean,
+  miembroMatch: { email: string; rol: 'admin' | 'vendedor'; activo: boolean } | null,
+  requestedRol: UsuarioDoc['rol'],
+  requestedActivo: boolean
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  if (!emailVerified) return 'PERMISSION_DENIED';
+  const normalized = authEmail.toLowerCase();
+  if (SUPER_USUARIOS.includes(normalized)) {
+    return requestedRol === 'super_usuario' && requestedActivo ? 'ALLOW' : 'PERMISSION_DENIED';
+  }
+  if (isPrimaryOwner && requestedRol === 'admin' && requestedActivo) {
+    return 'ALLOW';
+  }
+  if (
+    miembroMatch &&
+    miembroMatch.email.toLowerCase() === normalized &&
+    miembroMatch.rol === requestedRol &&
+    miembroMatch.activo === requestedActivo
+  ) {
+    return 'ALLOW';
+  }
+  if (requestedRol === 'vendedor' && !requestedActivo) {
+    return 'ALLOW';
+  }
+  return 'PERMISSION_DENIED';
+}
+
+test('Google Sign-In member & owner sync: allows case-insensitive owner/member activation and blocks escalation', () => {
+  assert.equal(
+    simulateInvitedUsuarioSync('Dueno.Tienda@Gmail.com', true, true, null, 'admin', true),
+    'ALLOW'
+  );
+  assert.equal(
+    simulateInvitedUsuarioSync(
+      'Vendedora.Nueva@Gmail.com',
+      true,
+      false,
+      { email: 'vendedora.nueva@gmail.com', rol: 'vendedor', activo: true },
+      'vendedor',
+      true
+    ),
+    'ALLOW'
+  );
+  assert.equal(
+    simulateInvitedUsuarioSync(
+      'vendedora.nueva@gmail.com',
+      true,
+      false,
+      { email: 'vendedora.nueva@gmail.com', rol: 'vendedor', activo: true },
+      'admin',
+      true
+    ),
+    'PERMISSION_DENIED'
+  );
+  assert.equal(
+    simulateInvitedUsuarioSync('sin.invitacion@gmail.com', true, false, null, 'vendedor', true),
+    'PERMISSION_DENIED'
+  );
+});
+
+function simulateFcmTokenAccess(
+  op: 'read' | 'write',
+  authUid: string | null,
+  tokenOwnerUid: string,
+  sameNegocioActive: boolean
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  if (!authUid) return 'PERMISSION_DENIED';
+  if (op === 'write') return authUid === tokenOwnerUid ? 'ALLOW' : 'PERMISSION_DENIED';
+  return authUid === tokenOwnerUid || sameNegocioActive ? 'ALLOW' : 'PERMISSION_DENIED';
+}
+
+test('FCM tokens & Customer Agenda: restricts device tokens to verified store members and owner only', () => {
+  assert.equal(simulateFcmTokenAccess('read', null, 'uid_1', false), 'PERMISSION_DENIED');
+  assert.equal(simulateFcmTokenAccess('write', 'uid_2', 'uid_1', true), 'PERMISSION_DENIED');
+  assert.equal(simulateFcmTokenAccess('write', 'uid_1', 'uid_1', true), 'ALLOW');
+  assert.equal(simulateFcmTokenAccess('read', 'uid_dueno', 'uid_vendedor', true), 'ALLOW');
+});
+
+

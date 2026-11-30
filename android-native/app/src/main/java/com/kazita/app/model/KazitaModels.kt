@@ -35,6 +35,7 @@ data class Usuario(
     val rol: UserRole = UserRole.VENDEDOR,
     val activo: Boolean = false,
     val negocioId: String? = null,
+    val miembroId: String? = null,
     val photoURL: String? = null,
     val whatsapp: String? = null
 )
@@ -165,6 +166,7 @@ data class Encargo(
     val precioUnitario: Double = 0.0,
     val totalEncargo: Double = 0.0,
     val montoSena: Double = 0.0,
+    val clienteId: String? = null,
     val clienteNombre: String = "",
     val clienteTelefono: String = "",
     val origen: String = "manual",
@@ -176,6 +178,46 @@ data class Encargo(
     val fechaCreacionMs: Long = System.currentTimeMillis(),
     val fechaActualizacionMs: Long = System.currentTimeMillis(),
     val ventaId: String? = null
+)
+
+data class Cliente(
+    val id: String = "",
+    val negocioId: String? = null,
+    val nombre: String = "",
+    val telefono: String = "",
+    val email: String? = null,
+    val notas: String? = null,
+    val vendedorAsignadoId: String? = null,
+    val vendedorAsignadoNombre: String? = null,
+    val totalEncargos: Int = 0,
+    val ultimoEncargoMs: Long? = null,
+    val ownerId: String = "kazita_owner",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis()
+)
+
+data class NotificacionEncargo(
+    val id: String = "",
+    val negocioId: String? = null,
+    val encargoId: String = "",
+    val productoId: String = "",
+    val productoNombre: String = "",
+    val cantidad: Int = 1,
+    val totalEncargo: Double = 0.0,
+    val clienteId: String? = null,
+    val clienteNombre: String = "",
+    val clienteTelefono: String = "",
+    val vendedorId: String = "",
+    val vendedorNombre: String = "",
+    val vendedorEmail: String? = null,
+    val duenoEmail: String? = null,
+    val titulo: String = "",
+    val cuerpo: String = "",
+    val origen: String = "manual",
+    val canalEnvio: String = "cliente_fcm_firestore",
+    val tokensDestinoCount: Int = 0,
+    val leida: Boolean = false,
+    val createdAtMs: Long = System.currentTimeMillis()
 )
 
 data class KazitaStoreConfig(
@@ -204,6 +246,7 @@ enum class SuperUsuarioSection {
 }
 
 enum class AccessLockReason {
+    AUTH_ERROR,
     PENDING_ACTIVATION,
     UPDATE_REQUIRED,
     ACCOUNT_BLOCKED,

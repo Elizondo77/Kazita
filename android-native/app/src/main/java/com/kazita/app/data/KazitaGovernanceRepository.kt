@@ -340,6 +340,7 @@ class KazitaGovernanceRepository(private val context: Context) {
         var matchedNegocio: Negocio? = null
         var matchedRole: UserRole? = null
         var matchedActivo = false
+        var matchedMiembroId: String? = null
 
         val ownerSnap = db.collection("negocios")
             .whereEqualTo("duenoPrincipalEmail", email)
@@ -360,6 +361,7 @@ class KazitaGovernanceRepository(private val context: Context) {
                 if (mem != null) {
                     matchedRole = if (mem.rol == "admin") UserRole.ADMIN else UserRole.VENDEDOR
                     matchedActivo = mem.activo
+                    matchedMiembroId = memDoc.id
                     if (mem.uid != user.uid) {
                         db.collection("miembros_equipo").document(memDoc.id)
                             .update(mapOf("uid" to user.uid, "updatedAtMs" to System.currentTimeMillis()))
@@ -373,29 +375,47 @@ class KazitaGovernanceRepository(private val context: Context) {
 
         val userSnap = userRef.get().await()
         if (matchedNegocio != null && matchedRole != null) {
+            val userPayload = hashMapOf<String, Any>(
+                "uid" to user.uid,
+                "email" to email,
+                "nombre" to nombre,
+                "rol" to matchedRole.raw,
+                "activo" to matchedActivo,
+                "negocioId" to matchedNegocio.id,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (!matchedMiembroId.isNullOrBlank()) {
+                userPayload["miembroId"] = matchedMiembroId
+            }
+
             if (!userSnap.exists()) {
-                userRef.set(
-                    mapOf(
-                        "uid" to user.uid,
-                        "email" to email,
-                        "nombre" to nombre,
-                        "rol" to matchedRole.raw,
-                        "activo" to matchedActivo,
-                        "negocioId" to matchedNegocio.id,
-                        "fechaCreacion" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                userPayload["fechaCreacion"] = FieldValue.serverTimestamp()
+                userRef.set(userPayload).await()
             } else {
                 userRef.update(
-                    mapOf(
-                        "nombre" to nombre,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
+                    buildMap<String, Any> {
+                        put("nombre", nombre)
+                        put("rol", matchedRole.raw)
+                        put("activo", matchedActivo)
+                        put("negocioId", matchedNegocio.id)
+                        if (!matchedMiembroId.isNullOrBlank()) {
+                            put("miembroId", matchedMiembroId)
+                        }
+                        put("updatedAt", FieldValue.serverTimestamp())
+                    }
                 ).await()
             }
             return WorkspaceResolution(
-                usuario = Usuario(user.uid, email, nombre, matchedRole, matchedActivo, matchedNegocio.id, user.photoUrl?.toString()),
+                usuario = Usuario(
+                    uid = user.uid,
+                    email = email,
+                    nombre = nombre,
+                    rol = matchedRole,
+                    activo = matchedActivo,
+                    negocioId = matchedNegocio.id,
+                    miembroId = matchedMiembroId,
+                    photoURL = user.photoUrl?.toString()
+                ),
                 negocio = matchedNegocio,
                 pendingActivation = !matchedActivo
             )
@@ -416,7 +436,7 @@ class KazitaGovernanceRepository(private val context: Context) {
         }
 
         return WorkspaceResolution(
-            usuario = Usuario(user.uid, email, nombre, UserRole.VENDEDOR, false, null, user.photoUrl?.toString()),
+            usuario = Usuario(user.uid, email, nombre, UserRole.VENDEDOR, false, null, null, user.photoUrl?.toString()),
             negocio = null,
             pendingActivation = true
         )

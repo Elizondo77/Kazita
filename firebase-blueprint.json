@@ -34,6 +34,18 @@
           "type": "boolean",
           "description": "Indica si la cuenta del usuario está activa."
         },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID del negocio asignado al usuario."
+        },
+        "miembroId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID del documento en miembros_equipo que autorizó el acceso."
+        },
         "photoURL": {
           "type": "string",
           "maxLength": 500,
@@ -130,6 +142,10 @@
         "activo": {
           "type": "boolean",
           "description": "Indica si el producto está activo para la venta."
+        },
+        "permitirEncargoSinStock": {
+          "type": "boolean",
+          "description": "Indica si los clientes pueden encargar este producto cuando su stock llega a cero."
         },
         "ownerId": {
           "type": "string",
@@ -552,6 +568,12 @@
           "type": "number",
           "description": "Seña cobrada en caja ($)."
         },
+        "clienteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$",
+          "description": "ID opcional del cliente agendado en la agenda comercial."
+        },
         "clienteNombre": {
           "type": "string",
           "minLength": 1,
@@ -797,6 +819,239 @@
         "updatedBy",
         "updatedAtMs"
       ]
+    },
+    "Cliente": {
+      "title": "Cliente",
+      "description": "Cliente agendado del comercio vinculado a sus encargos y vendedor responsable.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "telefono": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "notas": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "vendedorAsignadoId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "vendedorAsignadoNombre": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "totalEncargos": { "type": "integer" },
+        "ultimoEncargoMs": { "type": "integer" },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAtMs": { "type": "integer" },
+        "updatedAtMs": { "type": "integer" }
+      },
+      "required": [
+        "id",
+        "nombre",
+        "telefono",
+        "totalEncargos",
+        "ownerId",
+        "createdAtMs",
+        "updatedAtMs"
+      ]
+    },
+    "DispositivoFcm": {
+      "title": "DispositivoFcm",
+      "description": "Token FCM registrado para recibir notificaciones push en segundo plano (Dueño y Vendedor).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "rol": {
+          "type": "string",
+          "enum": ["admin", "vendedor", "super_usuario"]
+        },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "vendedorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 512
+        },
+        "plataforma": {
+          "type": "string",
+          "enum": ["web", "android"]
+        },
+        "updatedAtMs": { "type": "integer" }
+      },
+      "required": [
+        "id",
+        "uid",
+        "email",
+        "rol",
+        "token",
+        "plataforma",
+        "updatedAtMs"
+      ]
+    },
+    "NotificacionEncargo": {
+      "title": "NotificacionEncargo",
+      "description": "Registro de despacho de notificación FCM para dueño y vendedor específico ante un nuevo encargo.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "negocioId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "encargoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productoNombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "cantidad": { "type": "integer" },
+        "totalEncargo": { "type": "number" },
+        "clienteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "clienteNombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "clienteTelefono": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30
+        },
+        "vendedorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "vendedorNombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "vendedorEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "duenoEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "titulo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "cuerpo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "origen": {
+          "type": "string",
+          "enum": ["catalogo", "manual"]
+        },
+        "canalEnvio": {
+          "type": "string",
+          "enum": ["cloud_function_fcm", "cliente_fcm_firestore"]
+        },
+        "tokensDestinoCount": { "type": "integer" },
+        "leida": { "type": "boolean" },
+        "createdAtMs": { "type": "integer" }
+      },
+      "required": [
+        "id",
+        "encargoId",
+        "productoId",
+        "productoNombre",
+        "cantidad",
+        "totalEncargo",
+        "clienteNombre",
+        "clienteTelefono",
+        "vendedorId",
+        "vendedorNombre",
+        "titulo",
+        "cuerpo",
+        "origen",
+        "canalEnvio",
+        "tokensDestinoCount",
+        "leida",
+        "createdAtMs"
+      ]
     }
   },
   "firestore": {
@@ -831,6 +1086,18 @@
     "/encargos/{encargoId}": {
       "schema": { "$ref": "#/entities/Encargo" },
       "description": "Bandeja de encargos y señas ($) con flujo de aprobación entre vendedor y administrador."
+    },
+    "/clientes/{clienteId}": {
+      "schema": { "$ref": "#/entities/Cliente" },
+      "description": "Agenda de clientes del comercio para identificar quién realizó cada encargo."
+    },
+    "/fcm_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/DispositivoFcm" },
+      "description": "Tokens de registro FCM de dueños y vendedores para alertas push en segundo plano."
+    },
+    "/notificaciones_encargo/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificacionEncargo" },
+      "description": "Eventos y cola de notificaciones FCM enviadas al dueño y al vendedor asignado por encargo."
     },
     "/configuracion/{configId}": {
       "schema": { "$ref": "#/entities/ConfiguracionPin" },

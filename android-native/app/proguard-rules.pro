@@ -35,9 +35,12 @@
 }
 
 # ------------------------------------------------------------------------------
-# 3. Firebase SDK (Auth, Firestore, Common, Tasks y dependencias gRPC/OkHttp)
+# 3. Firebase SDK (Auth, Firestore, Messaging, Common, Tasks y gRPC/OkHttp)
 # ------------------------------------------------------------------------------
 -keep class com.google.firebase.** { *; }
+-keep class com.google.firebase.messaging.** { *; }
+-keep class com.google.firebase.iid.** { *; }
+-keep class com.kazita.app.messaging.** { *; }
 -keep class com.google.firestore.** { *; }
 -keepclassmembers class * {
     @com.google.firebase.firestore.PropertyName <fields>;
@@ -74,6 +77,7 @@
 -keep class * implements androidx.credentials.CredentialProvider { *; }
 -keep class androidx.credentials.playservices.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption { *; }
 -keep class * extends androidx.credentials.CustomCredential { *; }
 -keep class com.google.android.gms.auth.api.identity.** { *; }
 

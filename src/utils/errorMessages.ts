@@ -49,6 +49,30 @@ export function getFriendlyErrorMessage(
     return 'Solicitud de inicio de sesión cancelada. Intenta nuevamente.';
   }
 
+  if (lower.includes('unauthorized-domain')) {
+    const host =
+      typeof window !== 'undefined' && window.location?.hostname
+        ? window.location.hostname
+        : 'este dominio';
+    return `El dominio "${host}" no está autorizado en Firebase Authentication. Agrégalo en Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+
+  if (lower.includes('operation-not-allowed')) {
+    return 'El proveedor Google Sign-In no está habilitado en Firebase Authentication. Actívalo en Firebase Console → Authentication → Sign-in method.';
+  }
+
+  if (lower.includes('web-storage-unsupported')) {
+    return 'Tu navegador bloquea cookies o almacenamiento de terceros necesarios para Google Sign-In. Prueba abriendo la app en una pestaña normal.';
+  }
+
+  if (
+    lower.includes('invalid-credential') ||
+    lower.includes('account-exists-with-different-credential') ||
+    lower.includes('auth/internal-error')
+  ) {
+    return 'Google rechazó la credencial o la configuración OAuth del proyecto no coincide. Revisa el Web Client ID y SHA-1 en Firebase Console.';
+  }
+
   if (lower.includes('aborted') || lower.includes('failed-precondition')) {
     return 'La operación no pudo completarse porque los datos cambiaron al mismo tiempo. Revisa el stock e intenta otra vez.';
   }

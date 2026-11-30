@@ -5,14 +5,20 @@ import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
 import kotlinx.coroutines.tasks.await
@@ -79,14 +85,25 @@ object KazitaFirebase {
             .setAutoSelectEnabled(false)
             .build()
 
-        val request = GetCredentialRequest.Builder()
+        val primaryRequest = GetCredentialRequest.Builder()
             .addCredentialOption(googleIdOption)
             .build()
 
-        val response = credentialManager.getCredential(
-            request = request,
-            context = activityContext
-        )
+        val response = try {
+            credentialManager.getCredential(
+                request = primaryRequest,
+                context = activityContext
+            )
+        } catch (_: NoCredentialException) {
+            val fallbackOption = GetSignInWithGoogleOption.Builder(GOOGLE_WEB_CLIENT_ID).build()
+            val fallbackRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(fallbackOption)
+                .build()
+            credentialManager.getCredential(
+                request = fallbackRequest,
+                context = activityContext
+            )
+        }
 
         val cred = response.credential
         if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -96,6 +113,30 @@ object KazitaFirebase {
             return authResult.user ?: throw IllegalStateException("No se recibió usuario de Google.")
         }
         throw IllegalStateException("Tipo de credencial Google no soportado.")
+    }
+
+    fun friendlyGoogleAuthError(error: Throwable): String {
+        val raw = error.message.orEmpty()
+        val lower = raw.lowercase()
+        return when {
+            error is GetCredentialCancellationException -> ""
+            error is NoCredentialException ->
+                "No se encontró ninguna cuenta de Google activa en este dispositivo o el selector fue bloqueado. Agrega una cuenta Google en Ajustes del teléfono e inténtalo de nuevo."
+            lower.contains("developer_error") || lower.contains("10:") || lower.contains("28444") ->
+                "Configuración de firma pendiente: registra el paquete com.kazita.app y la huella SHA-1/SHA-256 de esta compilación en Firebase Console -> Configuración del proyecto."
+            lower.contains("network") || lower.contains("unavailable") || lower.contains("timeout") ->
+                "No se pudo conectar con Google/Firebase por falta de conexión o red inestable."
+            error is FirebaseFirestoreException && error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                "No se pudo validar tu perfil en la base de datos por permisos de seguridad. Verifica que tu correo esté habilitado como Dueño o Miembro del Equipo."
+            lower.contains("permission_denied") || lower.contains("missing or insufficient permissions") ->
+                "No se pudo validar tu perfil en Firestore. Verifica que tu correo esté habilitado o que las reglas estén actualizadas."
+            error is FirebaseAuthException && error.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ->
+                "El inicio de sesión con Google está deshabilitado en Firebase Authentication."
+            error is GetCredentialException ->
+                error.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                    ?: "No se pudo completar el selector de cuentas Google."
+            else -> raw.ifBlank { "No se pudo iniciar sesión con Google." }
+        }
     }
 
     fun signOut() {

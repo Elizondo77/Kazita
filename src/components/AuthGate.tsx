@@ -22,11 +22,17 @@ import { ThemeToggle } from './ThemeToggle';
 interface AuthGateProps {
   onEnterDemoRole?: (role: KazitaDemoRole) => void;
   onOpenDownloadPage?: () => void;
+  externalError?: string | null;
 }
 
-export function AuthGate({ onEnterDemoRole, onOpenDownloadPage }: AuthGateProps) {
+export function AuthGate({
+  onEnterDemoRole,
+  onOpenDownloadPage,
+  externalError,
+}: AuthGateProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const visibleError = error || externalError;
   const { isDark, toggleTheme } = useTheme();
   const { isOnline } = useNetworkStatus();
 
@@ -159,9 +165,9 @@ export function AuthGate({ onEnterDemoRole, onOpenDownloadPage }: AuthGateProps)
               </div>
             )}
 
-            {error && (
-              <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 text-red-700 dark:text-red-300 text-xs rounded-2xl p-3.5">
-                {error}
+            {visibleError && (
+              <div className="bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800/70 text-red-700 dark:text-red-300 text-xs rounded-2xl p-3.5 leading-relaxed">
+                {visibleError}
               </div>
             )}
 

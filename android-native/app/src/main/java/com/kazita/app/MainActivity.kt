@@ -1,10 +1,15 @@
 package com.kazita.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,8 +19,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -35,13 +44,16 @@ import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.kazita.app.data.KazitaFirebase
+import com.kazita.app.messaging.KazitaMessagingService
 import com.kazita.app.model.KAZITA_APP_VERSION
 import com.kazita.app.model.KazitaDemoRole
+import com.kazita.app.model.KazitaTab
 import com.kazita.app.theme.CoralVibrant
 import com.kazita.app.theme.EmeraldDeep
 import com.kazita.app.theme.KazitaTheme
@@ -56,18 +68,38 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var credentialManager: CredentialManager
+    private var pendingEncargoNotification by mutableStateOf(false)
+
+    private val requestNotificationsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Log.i(TAG, "Permiso POST_NOTIFICATIONS no otorgado por el usuario.")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         KazitaFirebase.ensureInitialized(applicationContext)
+        KazitaMessagingService.ensureChannel(applicationContext)
+        requestPushPermissionIfNeeded()
+        checkNotificationIntent(intent)
+
         auth = FirebaseAuth.getInstance()
         credentialManager = CredentialManager.create(this)
 
         setContent {
             val vm: KazitaViewModel = viewModel()
             val state by vm.uiState.collectAsState()
+
+            LaunchedEffect(pendingEncargoNotification, state.firebaseUser, state.demoMode) {
+                if (pendingEncargoNotification && (state.firebaseUser != null || state.demoMode)) {
+                    vm.setTab(KazitaTab.ENCARGOS)
+                    pendingEncargoNotification = false
+                }
+            }
 
             KazitaTheme(darkTheme = state.darkTheme) {
                 if (state.authReady && state.firebaseUser == null && !state.demoMode) {
@@ -89,12 +121,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        checkNotificationIntent(intent)
+    }
+
+    private fun checkNotificationIntent(intent: Intent?) {
+        val encargoId = intent?.getStringExtra("encargoId")
+        val tipo = intent?.getStringExtra("tipo")
+        if (!encargoId.isNullOrBlank() || tipo == "nuevo_encargo") {
+            pendingEncargoNotification = true
+        }
+    }
+
+    private fun requestPushPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     private fun signInWithGoogle(vm: KazitaViewModel) {
         vm.setAuthBusy(true)
+        val webClientId = getString(R.string.default_web_client_id)
 
         val googleIdOption = GetGoogleIdOption.Builder()
             .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(getString(R.string.default_web_client_id))
+            .setServerClientId(webClientId)
             .setAutoSelectEnabled(false)
             .build()
 
@@ -104,21 +163,32 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             try {
-                val result = credentialManager.getCredential(
-                    request = request,
-                    context = this@MainActivity
-                )
+                val result = try {
+                    credentialManager.getCredential(
+                        request = request,
+                        context = this@MainActivity
+                    )
+                } catch (_: NoCredentialException) {
+                    val signInButtonOption = GetSignInWithGoogleOption.Builder(webClientId).build()
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(signInButtonOption)
+                        .build()
+                    credentialManager.getCredential(
+                        request = fallbackRequest,
+                        context = this@MainActivity
+                    )
+                }
                 handleSignInResult(result, vm)
             } catch (_: GetCredentialCancellationException) {
                 vm.setAuthError(null)
-            } catch (_: NoCredentialException) {
-                vm.setAuthError("No se encontró ninguna cuenta de Google configurada en este dispositivo.")
+            } catch (e: NoCredentialException) {
+                vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e))
             } catch (e: GetCredentialException) {
                 Log.w(TAG, "Credential Manager error", e)
-                vm.setAuthError(e.errorMessage?.toString() ?: "Error al seleccionar cuenta de Google.")
+                vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e))
             } catch (e: Exception) {
                 Log.e(TAG, "Unexpected Google Sign-In error", e)
-                vm.setAuthError(e.message ?: "No se pudo iniciar sesión con Google.")
+                vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e))
             }
         }
     }
@@ -155,7 +225,7 @@ class MainActivity : ComponentActivity() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Firebase signInWithCredential failed", e)
-            vm.setAuthError(e.message ?: "Error al autenticar con Firebase.")
+            vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e))
         }
     }
 

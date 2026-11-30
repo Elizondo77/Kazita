@@ -43,13 +43,16 @@ data class KazitaUiState(
     val expiryNoticeDismissed: Boolean = false,
     val isOnline: Boolean = true,
     val simulatedOfflineHours: Double? = null,
-    val feedbackMessage: String? = null
+    val feedbackMessage: String? = null,
+    val fcmToken: String? = null,
+    val latestPushNotif: NotificacionEncargo? = null
 )
 
 class KazitaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val govRepo = KazitaGovernanceRepository(application.applicationContext)
     private val storeRepo = KazitaStoreRepository(application.applicationContext)
+    private val notifRepo = KazitaNotificationRepository(application.applicationContext)
 
     private val _uiState = MutableStateFlow(KazitaUiState())
     val uiState: StateFlow<KazitaUiState> = _uiState.asStateFlow()
@@ -58,6 +61,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
     private var negociosJob: Job? = null
     private var ownNegJob: Job? = null
     private var membersJob: Job? = null
+    private var notifsJob: Job? = null
 
     init {
         KazitaFirebase.ensureInitialized(application.applicationContext)
@@ -99,10 +103,11 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                 val user = KazitaFirebase.signInWithGoogle(activityContext)
                 onFirebaseAuthenticated(user)
             } catch (e: Exception) {
+                val friendly = KazitaFirebase.friendlyGoogleAuthError(e)
                 _uiState.update {
                     it.copy(
                         authBusy = false,
-                        authError = e.message ?: "No se pudo iniciar sesión con Google."
+                        authError = friendly.ifBlank { null }
                     )
                 }
             }
@@ -130,12 +135,22 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 startFirestoreObservers(res.usuario)
+                if (res.usuario.activo && !res.pendingActivation) {
+                    val token = notifRepo.registrarTokenFcm(
+                        uid = res.usuario.uid,
+                        email = res.usuario.email,
+                        rol = res.usuario.rol,
+                        negocioId = res.usuario.negocioId,
+                        vendedorId = snap.activeVendedorId
+                    )
+                    _uiState.update { it.copy(fcmToken = token) }
+                }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         authBusy = false,
                         authReady = true,
-                        authError = e.message ?: "Error validando cuenta Google."
+                        authError = KazitaFirebase.friendlyGoogleAuthError(e).ifBlank { "Error validando cuenta Google." }
                     )
                 }
             }
@@ -147,6 +162,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         negociosJob?.cancel()
         ownNegJob?.cancel()
         membersJob?.cancel()
+        notifsJob?.cancel()
 
         platformJob = viewModelScope.launch {
             govRepo.observePlataformaConfig().collect { cfg ->
@@ -181,6 +197,24 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             }
+            if (usuario.activo) {
+                notifsJob = viewModelScope.launch {
+                    notifRepo.observeNotificacionesEncargo(
+                        negocioId = negId,
+                        isOwner = usuario.rol == UserRole.ADMIN,
+                        userUid = usuario.uid,
+                        userEmail = usuario.email
+                    ).collect { notif ->
+                        _uiState.update { it.copy(latestPushNotif = notif) }
+                        com.kazita.app.messaging.KazitaMessagingService.showLocalEncargoNotification(
+                            context = getApplication(),
+                            title = notif.titulo,
+                            body = notif.cuerpo,
+                            encargoId = notif.encargoId
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -189,6 +223,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         negociosJob?.cancel()
         ownNegJob?.cancel()
         membersJob?.cancel()
+        notifsJob?.cancel()
         _uiState.update {
             it.copy(
                 firebaseUser = null,
@@ -202,7 +237,9 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                 sellerPrivacyUnlocked = false,
                 gearEarningsUnlocked = false,
                 expiryNoticeDismissed = false,
-                simulatedOfflineHours = null
+                simulatedOfflineHours = null,
+                fcmToken = null,
+                latestPushNotif = null
             )
         }
     }
@@ -280,6 +317,9 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
     fun evaluateLockReason(): AccessLockReason? {
         val st = _uiState.value
         if (isSuperUsuario()) return null
+        if (st.firebaseUser != null && st.liveUsuario == null && !st.authError.isNullOrBlank()) {
+            return AccessLockReason.AUTH_ERROR
+        }
         val neg = activeNegocio()
         if (st.firebaseUser != null && (st.pendingActivation || neg == null || st.liveUsuario?.activo != true)) {
             return AccessLockReason.PENDING_ACTIVATION
@@ -539,6 +579,95 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun activarPushNotificaciones() {
+        val st = _uiState.value
+        val user = st.liveUsuario
+        viewModelScope.launch {
+            if (user != null) {
+                val token = notifRepo.registrarTokenFcm(
+                    uid = user.uid,
+                    email = user.email,
+                    rol = user.rol,
+                    negocioId = activeStoreId(),
+                    vendedorId = st.snapshot.activeVendedorId
+                )
+                _uiState.update {
+                    it.copy(
+                        fcmToken = token,
+                        feedbackMessage = "Alertas push FCM sincronizadas para este dispositivo."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(feedbackMessage = "Notificaciones locales listas para avisos de encargos en esta demo.")
+                }
+            }
+        }
+    }
+
+    fun dismissPushNotif() {
+        val current = _uiState.value.latestPushNotif
+        _uiState.update { it.copy(latestPushNotif = null) }
+        if (current != null) {
+            viewModelScope.launch { notifRepo.marcarNotificacionLeida(current.id) }
+        }
+    }
+
+    fun saveCliente(
+        id: String? = null,
+        nombre: String,
+        telefono: String,
+        email: String? = null,
+        notas: String? = null,
+        vendedorAsignadoId: String? = null
+    ): Cliente {
+        val now = System.currentTimeMillis()
+        val prev = _uiState.value.snapshot
+        val cleanPhone = normalizeWhatsappDigits(telefono).ifBlank { telefono.trim() }
+        val seller = prev.vendedores.firstOrNull { it.id == vendedorAsignadoId }
+        val existing = when {
+            !id.isNullOrBlank() -> prev.clientes.firstOrNull { it.id == id }
+            cleanPhone.isNotBlank() -> prev.clientes.firstOrNull {
+                normalizeWhatsappDigits(it.telefono).let { d -> d.isNotBlank() && d == cleanPhone }
+            }
+            else -> null
+        }
+
+        val saved = Cliente(
+            id = existing?.id ?: id?.takeIf { it.isNotBlank() } ?: storeRepo.newId("cli"),
+            negocioId = activeStoreId(),
+            nombre = nombre.trim().ifBlank { existing?.nombre ?: "Cliente" }.take(120),
+            telefono = cleanPhone.ifBlank { existing?.telefono ?: "" }.take(30),
+            email = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: existing?.email,
+            notas = notas?.trim()?.takeIf { it.isNotBlank() } ?: existing?.notas,
+            vendedorAsignadoId = seller?.id ?: existing?.vendedorAsignadoId,
+            vendedorAsignadoNombre = seller?.nombre ?: existing?.vendedorAsignadoNombre,
+            totalEncargos = existing?.totalEncargos ?: 0,
+            ultimoEncargoMs = existing?.ultimoEncargoMs,
+            ownerId = existing?.ownerId ?: "kazita_owner",
+            createdAtMs = existing?.createdAtMs ?: now,
+            updatedAtMs = now
+        )
+
+        updateSnapshot { cur ->
+            val exists = cur.clientes.any { it.id == saved.id }
+            val nextList = if (exists) cur.clientes.map { if (it.id == saved.id) saved else it } else listOf(saved) + cur.clientes
+            cur.copy(clientes = nextList)
+        }
+        return saved
+    }
+
+    fun deleteCliente(clienteId: String) {
+        updateSnapshot { cur ->
+            cur.copy(
+                clientes = cur.clientes.filterNot { it.id == clienteId },
+                encargos = cur.encargos.map { enc ->
+                    if (enc.clienteId == clienteId) enc.copy(clienteId = null) else enc
+                }
+            )
+        }
+    }
+
     fun crearEncargo(
         productoId: String,
         cantidad: Int,
@@ -547,7 +676,8 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         montoSena: Double = 0.0,
         notaConsulta: String = "",
         origen: String = "manual",
-        vendedorId: String? = null
+        vendedorId: String? = null,
+        clienteId: String? = null
     ): Encargo {
         val prev = _uiState.value.snapshot
         val prod = prev.productos.firstOrNull { it.id == productoId }
@@ -560,6 +690,31 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         val now = System.currentTimeMillis()
         val estado = if (sena > 0) EstadoEncargo.SENADO_CONSULTA else EstadoEncargo.PENDIENTE_SENA
 
+        val cleanPhone = normalizeWhatsappDigits(clienteTelefono).ifBlank { clienteTelefono.trim() }
+        val matchedClient = when {
+            !clienteId.isNullOrBlank() -> prev.clientes.firstOrNull { it.id == clienteId }
+            cleanPhone.isNotBlank() -> prev.clientes.firstOrNull {
+                normalizeWhatsappDigits(it.telefono).let { d -> d.isNotBlank() && d == cleanPhone }
+            }
+            else -> null
+        }
+
+        val resolvedClient = Cliente(
+            id = matchedClient?.id ?: clienteId?.takeIf { it.isNotBlank() } ?: storeRepo.newId("cli"),
+            negocioId = activeStoreId(),
+            nombre = clienteNombre.trim().ifBlank { matchedClient?.nombre ?: "Cliente" }.take(120),
+            telefono = cleanPhone.ifBlank { matchedClient?.telefono ?: "" }.take(30),
+            email = matchedClient?.email,
+            notas = matchedClient?.notas,
+            vendedorAsignadoId = matchedClient?.vendedorAsignadoId ?: seller?.id,
+            vendedorAsignadoNombre = matchedClient?.vendedorAsignadoNombre ?: seller?.nombre,
+            totalEncargos = (matchedClient?.totalEncargos ?: 0) + 1,
+            ultimoEncargoMs = now,
+            ownerId = matchedClient?.ownerId ?: "kazita_owner",
+            createdAtMs = matchedClient?.createdAtMs ?: now,
+            updatedAtMs = now
+        )
+
         val created = Encargo(
             id = storeRepo.newId("enc"),
             negocioId = activeStoreId(),
@@ -569,8 +724,9 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
             precioUnitario = unitPrice,
             totalEncargo = total,
             montoSena = sena,
-            clienteNombre = clienteNombre.trim(),
-            clienteTelefono = clienteTelefono.trim(),
+            clienteId = resolvedClient.id,
+            clienteNombre = resolvedClient.nombre,
+            clienteTelefono = resolvedClient.telefono,
             origen = origen,
             estado = estado,
             notaConsulta = notaConsulta.trim().ifBlank {
@@ -583,7 +739,26 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
             fechaCreacionMs = now,
             fechaActualizacionMs = now
         )
-        updateSnapshot { it.copy(encargos = listOf(created) + it.encargos) }
+        updateSnapshot { cur ->
+            val exists = cur.clientes.any { it.id == resolvedClient.id }
+            val nextClientes = if (exists) {
+                cur.clientes.map { if (it.id == resolvedClient.id) resolvedClient else it }
+            } else {
+                listOf(resolvedClient) + cur.clientes
+            }
+            cur.copy(encargos = listOf(created) + cur.encargos, clientes = nextClientes)
+        }
+
+        val activeNeg = activeNegocio()
+        viewModelScope.launch {
+            notifRepo.enviarNotificacionEncargo(
+                encargo = created,
+                negocioId = activeNeg?.id ?: created.negocioId,
+                duenoEmail = activeNeg?.duenoPrincipalEmail,
+                vendedorEmail = seller?.email,
+                storeName = activeNeg?.nombreComercio ?: prev.config.nombreComercio
+            )
+        }
         return created
     }
 

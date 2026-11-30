@@ -14,6 +14,7 @@ data class KazitaStateSnapshot(
     val vendedores: List<Vendedor> = emptyList(),
     val ventas: List<Venta> = emptyList(),
     val encargos: List<Encargo> = emptyList(),
+    val clientes: List<Cliente> = emptyList(),
     val activeVendedorId: String = "vend_sofia"
 )
 
@@ -41,12 +42,20 @@ class KazitaStoreRepository(context: Context) {
                             permitirEncargoSinStock = if (hasEncargoFlag) p.permitirEncargoSinStock else true
                         )
                     }
+                    val hasClientesField = runCatching {
+                        JsonParser.parseString(raw).asJsonObject.has("clientes")
+                    }.getOrDefault(false)
+                    val normalizedClientes = when {
+                        hasClientesField -> parsed.clientes
+                        storeId == "neg_almacen_el_paso" -> KazitaSampleData.initialClientes()
+                        else -> emptyList()
+                    }
                     val cfg = if (!overrideName.isNullOrBlank()) {
                         parsed.config.copy(nombreComercio = overrideName)
                     } else {
                         parsed.config
                     }
-                    return parsed.copy(config = cfg, productos = normalizedProds)
+                    return parsed.copy(config = cfg, productos = normalizedProds, clientes = normalizedClientes)
                 }
             } catch (_: Exception) {
             }
@@ -68,6 +77,7 @@ class KazitaStoreRepository(context: Context) {
                 vendedores = KazitaSampleData.initialVendedores(),
                 ventas = KazitaSampleData.initialVentas(),
                 encargos = KazitaSampleData.initialEncargos(),
+                clientes = KazitaSampleData.initialClientes(),
                 activeVendedorId = "vend_sofia"
             )
         }
@@ -126,6 +136,7 @@ class KazitaStoreRepository(context: Context) {
                     )
                 ),
                 encargos = emptyList(),
+                clientes = emptyList(),
                 activeVendedorId = "vend_central_dueno"
             )
         }
@@ -149,6 +160,7 @@ class KazitaStoreRepository(context: Context) {
             ),
             ventas = emptyList(),
             encargos = emptyList(),
+            clientes = emptyList(),
             activeVendedorId = ownerSellerId
         )
     }

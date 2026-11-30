@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Bell,
   Check,
   ChevronDown,
   ChevronUp,
@@ -49,6 +50,8 @@ interface KazitaAjustesViewProps {
   authBusy: boolean;
   authError: string | null;
   demoMode?: boolean;
+  pushStatus?: 'granted' | 'denied' | 'default' | 'unsupported';
+  onEnablePushNotifications?: () => Promise<void>;
 }
 
 export function KazitaAjustesView({
@@ -71,6 +74,8 @@ export function KazitaAjustesView({
   authBusy,
   authError,
   demoMode = false,
+  pushStatus = 'default',
+  onEnablePushNotifications,
 }: KazitaAjustesViewProps) {
   const isAdmin = role === 'admin';
   const [nombreComercio, setNombreComercio] = useState(config.nombreComercio);
@@ -725,6 +730,40 @@ export function KazitaAjustesView({
             </button>
           )}
         </div>
+
+        {onEnablePushNotifications && (
+          <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-5 space-y-3 flex flex-col justify-between">
+            <div className="space-y-1">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#F97316]" />
+                <span>Notificaciones Push de Encargos (FCM)</span>
+              </h3>
+              <p className="text-xs text-[#475569] dark:text-slate-400 leading-relaxed">
+                {pushStatus === 'granted'
+                  ? 'Activadas. Tanto el Dueño como el Vendedor que compartió el catálogo recibirán alertas al crearse un nuevo encargo, incluso en segundo plano.'
+                  : pushStatus === 'denied'
+                    ? 'Permiso bloqueado en el navegador. Habilita las notificaciones en la configuración del sitio para recibir alertas en segundo plano.'
+                    : pushStatus === 'unsupported'
+                      ? 'Este navegador no soporta Web Push en primer/segundo plano; las alertas se mostrarán dentro de Kazita.'
+                      : 'Activa las notificaciones push para alertar al Dueño y al Vendedor específico ante cada nuevo encargo.'}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void onEnablePushNotifications()}
+              disabled={pushStatus === 'granted' || pushStatus === 'unsupported'}
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold bg-[#064E3B] hover:bg-[#053D2E] text-white rounded-2xl cursor-pointer disabled:opacity-60"
+            >
+              <Bell className="w-4 h-4 text-[#F97316]" />
+              <span>
+                {pushStatus === 'granted'
+                  ? 'Notificaciones Activas'
+                  : 'Activar Notificaciones Push'}
+              </span>
+            </button>
+          </div>
+        )}
 
         {isAdmin && demoMode && (
           <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-5 space-y-3 flex flex-col justify-between">

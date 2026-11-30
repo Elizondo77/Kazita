@@ -686,6 +686,7 @@ export async function resolveGoogleUserWorkspace(user: {
   let matchedNegocio: Negocio | null = null;
   let matchedRole: 'admin' | 'vendedor' | null = null;
   let matchedActivo = false;
+  let matchedMiembroId: string | null = null;
 
   const ownerNegSnap = await getDocs(
     query(collection(db, 'negocios'), where('duenoPrincipalEmail', '==', emailNormalized))
@@ -702,6 +703,7 @@ export async function resolveGoogleUserWorkspace(user: {
     if (!memSnap.empty) {
       const memDoc = memSnap.docs[0];
       const memData = memDoc.data() as MiembroEquipo;
+      matchedMiembroId = memDoc.id;
       matchedRole = memData.rol;
       matchedActivo = memData.activo;
       if (memData.uid !== user.uid) {
@@ -719,24 +721,25 @@ export async function resolveGoogleUserWorkspace(user: {
 
   const userSnap = await getDoc(userRef);
   if (matchedNegocio && matchedRole) {
+    const syncFields = {
+      nombre,
+      rol: matchedRole,
+      activo: matchedActivo,
+      negocioId: matchedNegocio.id,
+      ...(matchedMiembroId ? { miembroId: matchedMiembroId } : {}),
+      ...(user.photoURL ? { photoURL: sanitizeString(user.photoURL, 500) } : {}),
+      updatedAt: serverTimestamp(),
+    };
+
     if (!userSnap.exists()) {
       await setDoc(userRef, {
         uid: user.uid,
         email: emailNormalized,
-        nombre,
-        rol: matchedRole,
-        activo: matchedActivo,
-        negocioId: matchedNegocio.id,
-        ...(user.photoURL ? { photoURL: sanitizeString(user.photoURL, 500) } : {}),
+        ...syncFields,
         fechaCreacion: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(userRef, {
-        nombre,
-        ...(user.photoURL ? { photoURL: sanitizeString(user.photoURL, 500) } : {}),
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(userRef, syncFields);
     }
 
     return {
@@ -747,6 +750,7 @@ export async function resolveGoogleUserWorkspace(user: {
         rol: matchedRole,
         activo: matchedActivo,
         negocioId: matchedNegocio.id,
+        miembroId: matchedMiembroId || undefined,
         photoURL: user.photoURL || undefined,
       },
       negocio: matchedNegocio,

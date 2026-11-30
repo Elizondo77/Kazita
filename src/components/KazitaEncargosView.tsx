@@ -1,21 +1,27 @@
 import { useMemo, useState } from 'react';
 import {
+  BookUser,
   CheckCircle2,
   ClipboardList,
   MessageCircle,
+  Pencil,
   Plus,
+  Search,
   ShieldCheck,
+  Trash2,
+  UserCheck,
   Wallet,
   X,
 } from 'lucide-react';
 import type {
+  Cliente,
   Encargo,
   EstadoEncargo,
   KazitaRole,
   Producto,
   Vendedor,
 } from '../types';
-import type { CreateEncargoPayload } from '../services/kazitaStore';
+import type { CreateEncargoPayload, SaveClientePayload } from '../services/kazitaStore';
 import { formatMoney } from '../utils/currency';
 import { normalizeWhatsappDigits } from '../services/firestoreService';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -24,7 +30,9 @@ interface KazitaEncargosViewProps {
   role: KazitaRole;
   storeName: string;
   encargos: Encargo[];
+  clientes: Cliente[];
   productos: Producto[];
+  vendedores: Vendedor[];
   activeVendedor: Vendedor | null;
   onCrearEncargo: (payload: CreateEncargoPayload) => Encargo;
   onActualizarEncargo: (
@@ -36,6 +44,8 @@ interface KazitaEncargosViewProps {
       aprobadoAdmin?: boolean;
     }
   ) => void;
+  onSaveCliente: (input: SaveClientePayload) => Cliente;
+  onDeleteCliente: (clienteId: string) => void;
   preselectProductId?: string | null;
   onClearPreselect?: () => void;
 }
@@ -75,20 +85,36 @@ export function KazitaEncargosView({
   role,
   storeName,
   encargos,
+  clientes,
   productos,
+  vendedores,
   activeVendedor,
   onCrearEncargo,
   onActualizarEncargo,
+  onSaveCliente,
+  onDeleteCliente,
   preselectProductId,
   onClearPreselect,
 }: KazitaEncargosViewProps) {
   const isAdmin = role === 'admin';
+  const [viewMode, setViewMode] = useState<'encargos' | 'clientes'>('encargos');
   const [filterEstado, setFilterEstado] = useState<'todos' | EstadoEncargo>('todos');
   const [newModalOpen, setNewModalOpen] = useState(Boolean(preselectProductId));
   const [editingEncargo, setEditingEncargo] = useState<Encargo | null>(null);
   const [draftSena, setDraftSena] = useState('0');
   const [draftNota, setDraftNota] = useState('');
   const [encargoToComplete, setEncargoToComplete] = useState<Encargo | null>(null);
+
+  // Customer Agenda states
+  const [clienteSearch, setClienteSearch] = useState('');
+  const [clienteModalOpen, setClienteModalOpen] = useState(false);
+  const [editingCliente, setEditingCliente] = useState<Cliente | null>(null);
+  const [cliNombre, setCliNombre] = useState('');
+  const [cliTelefono, setCliTelefono] = useState('');
+  const [cliEmail, setCliEmail] = useState('');
+  const [cliNotas, setCliNotas] = useState('');
+  const [cliVendedorId, setCliVendedorId] = useState(activeVendedor?.id || vendedores[0]?.id || '');
+  const [clienteToDelete, setClienteToDelete] = useState<Cliente | null>(null);
 
   const encargableProductos = useMemo(
     () =>
@@ -108,6 +134,7 @@ export function KazitaEncargosView({
 
   const [newProdId, setNewProdId] = useState(defaultOutOfStockId);
   const [newQty, setNewQty] = useState(1);
+  const [selectedClienteId, setSelectedClienteId] = useState('');
   const [newCliente, setNewCliente] = useState('');
   const [newTelefono, setNewTelefono] = useState('');
   const [newSena, setNewSena] = useState('0');
@@ -148,10 +175,69 @@ export function KazitaEncargosView({
     [productos]
   );
 
+  const clienteMap = useMemo(
+    () => new Map(clientes.map((c) => [c.id, c])),
+    [clientes]
+  );
+
   const filteredEncargos = useMemo(() => {
     if (filterEstado === 'todos') return encargos;
     return encargos.filter((e) => e.estado === filterEstado);
   }, [encargos, filterEstado]);
+
+  const filteredClientes = useMemo(() => {
+    const q = clienteSearch.trim().toLowerCase();
+    if (!q) return clientes;
+    return clientes.filter(
+      (c) =>
+        c.nombre.toLowerCase().includes(q) ||
+        c.telefono.toLowerCase().includes(q) ||
+        (c.email || '').toLowerCase().includes(q) ||
+        (c.notas || '').toLowerCase().includes(q)
+    );
+  }, [clientes, clienteSearch]);
+
+  const openClienteModal = (cliente?: Cliente) => {
+    if (cliente) {
+      setEditingCliente(cliente);
+      setCliNombre(cliente.nombre);
+      setCliTelefono(cliente.telefono);
+      setCliEmail(cliente.email || '');
+      setCliNotas(cliente.notas || '');
+      setCliVendedorId(cliente.vendedorAsignadoId || activeVendedor?.id || vendedores[0]?.id || '');
+    } else {
+      setEditingCliente(null);
+      setCliNombre('');
+      setCliTelefono('');
+      setCliEmail('');
+      setCliNotas('');
+      setCliVendedorId(activeVendedor?.id || vendedores[0]?.id || '');
+    }
+    setClienteModalOpen(true);
+  };
+
+  const handleSaveClienteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cliNombre.trim() || cliTelefono.trim().length < 4) return;
+    onSaveCliente({
+      id: editingCliente?.id,
+      nombre: cliNombre,
+      telefono: cliTelefono,
+      email: cliEmail,
+      notas: cliNotas,
+      vendedorAsignadoId: cliVendedorId || undefined,
+    });
+    setClienteModalOpen(false);
+  };
+
+  const handleSelectAgendado = (clienteId: string) => {
+    setSelectedClienteId(clienteId);
+    const found = clienteMap.get(clienteId);
+    if (found) {
+      setNewCliente(found.nombre);
+      setNewTelefono(found.telefono);
+    }
+  };
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,6 +246,7 @@ export function KazitaEncargosView({
     onCrearEncargo({
       productoId: newProdId,
       cantidad: newQty,
+      clienteId: selectedClienteId || undefined,
       clienteNombre: newCliente,
       clienteTelefono: newTelefono,
       montoSena: parseFloat(newSena) || 0,
@@ -167,6 +254,7 @@ export function KazitaEncargosView({
       origen: 'manual',
       vendedorId: activeVendedor?.id,
     });
+    setSelectedClienteId('');
     setNewCliente('');
     setNewTelefono('');
     setNewSena('0');
@@ -205,20 +293,61 @@ export function KazitaEncargosView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-            Encargos y Señas
+            Encargos, Señas y Agenda de Clientes
           </h1>
           <p className="text-xs text-[#475569] dark:text-slate-400">
-            Bandeja unificada de pedidos del catálogo en vivo y mostrador. Registra señas ($) y coordina aprobación con el Administrador.
+            Bandeja unificada de pedidos del catálogo en vivo y mostrador, con agenda de clientes para identificar quién realizó cada encargo.
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {viewMode === 'clientes' ? (
+            <button
+              type="button"
+              onClick={() => openClienteModal()}
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold bg-[#064E3B] hover:bg-[#053D2E] text-white rounded-2xl shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#F97316]" />
+              <span>Agendar Cliente</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setNewModalOpen(true)}
+              className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold bg-[#F97316] hover:bg-[#EA580C] text-white rounded-2xl shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Nuevo Encargo</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Mode Switcher: Encargos vs Agenda de Clientes */}
+      <div className="flex items-center gap-2 p-1 bg-slate-200/80 dark:bg-[#0E1E19] border border-slate-300/60 dark:border-emerald-900/60 rounded-2xl w-fit">
         <button
           type="button"
-          onClick={() => setNewModalOpen(true)}
-          className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold bg-[#F97316] hover:bg-[#EA580C] text-white rounded-2xl shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          onClick={() => setViewMode('encargos')}
+          className={`min-h-[38px] inline-flex items-center gap-2 px-4 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
+            viewMode === 'encargos'
+              ? 'bg-[#064E3B] text-white'
+              : 'text-[#475569] dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+          }`}
         >
-          <Plus className="w-4 h-4" />
-          <span>Nuevo Encargo</span>
+          <ClipboardList className="w-3.5 h-3.5 text-[#F97316]" />
+          <span>Encargos ({encargos.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('clientes')}
+          className={`min-h-[38px] inline-flex items-center gap-2 px-4 py-1.5 text-xs font-bold rounded-xl transition-colors cursor-pointer ${
+            viewMode === 'clientes'
+              ? 'bg-[#064E3B] text-white'
+              : 'text-[#475569] dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <BookUser className="w-3.5 h-3.5 text-[#F97316]" />
+          <span>Agenda de Clientes ({clientes.length})</span>
         </button>
       </div>
 
@@ -262,36 +391,169 @@ export function KazitaEncargosView({
         </div>
       </section>
 
-      {/* State Filters */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-200/80 dark:bg-[#0E1E19] border border-slate-300/60 dark:border-emerald-900/60 rounded-2xl overflow-x-auto">
-        {(
-          [
-            { id: 'todos', label: `Todos (${encargos.length})` },
-            { id: 'pendiente_sena', label: 'Pendiente de seña' },
-            { id: 'senado_consulta', label: 'Señado / En consulta' },
-            { id: 'listo_entregar', label: 'Listo para entregar' },
-            { id: 'completado', label: 'Completado' },
-          ] as const
-        ).map((tab) => {
-          const active = filterEstado === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilterEstado(tab.id)}
-              className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                active
-                  ? 'bg-[#064E3B] text-white'
-                  : 'text-[#475569] dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
+      {viewMode === 'clientes' ? (
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={clienteSearch}
+                onChange={(e) => setClienteSearch(e.target.value)}
+                placeholder="Buscar cliente por nombre, teléfono o nota..."
+                className="w-full min-h-[42px] pl-10 pr-4 py-2 text-sm bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-2xl"
+              />
+            </div>
+            <div className="text-xs text-[#475569] dark:text-slate-400">
+              Cada nuevo encargo agenda y vincula automáticamente al cliente.
+            </div>
+          </div>
 
-      {/* Encargo Cards */}
+          {filteredClientes.length === 0 ? (
+            <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-12 text-center space-y-2">
+              <BookUser className="w-8 h-8 text-slate-400 mx-auto" />
+              <p className="text-sm text-[#475569] dark:text-slate-400">
+                No hay clientes agendados que coincidan con la búsqueda.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredClientes.map((cli) => {
+                const waDigits = normalizeWhatsappDigits(cli.telefono);
+                const cliEncargos = encargos.filter(
+                  (e) =>
+                    e.clienteId === cli.id ||
+                    e.clienteNombre.trim().toLowerCase() === cli.nombre.trim().toLowerCase()
+                );
+                return (
+                  <article
+                    key={cli.id}
+                    className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-5 flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                              {cli.nombre}
+                            </h3>
+                            <span className="text-[11px] font-mono font-bold text-[#064E3B] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg shrink-0">
+                              {Math.max(cli.totalEncargos, cliEncargos.length)} encargos
+                            </span>
+                          </div>
+                          <div className="text-xs font-mono text-[#475569] dark:text-slate-400 mt-0.5">
+                            {cli.telefono}
+                            {cli.email ? ` · ${cli.email}` : ''}
+                          </div>
+                        </div>
+
+                        {waDigits.length >= 7 && (
+                          <a
+                            href={`https://wa.me/${waDigits}?text=${encodeURIComponent(
+                              `Hola ${cli.nombre}, te contactamos de ${storeName}.`
+                            )}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline shrink-0"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>WhatsApp</span>
+                          </a>
+                        )}
+                      </div>
+
+                      {cli.vendedorAsignadoNombre && (
+                        <div className="text-xs text-[#475569] dark:text-slate-400">
+                          Vendedor asignado:{' '}
+                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                            {cli.vendedorAsignadoNombre}
+                          </span>
+                        </div>
+                      )}
+
+                      {cli.notas && (
+                        <p className="text-xs text-slate-700 dark:text-slate-300 bg-[#F3F4F6] dark:bg-[#071310] rounded-2xl p-3">
+                          {cli.notas}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-2.5 border-t border-slate-100 dark:border-emerald-900/50 flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedClienteId(cli.id);
+                          setNewCliente(cli.nombre);
+                          setNewTelefono(cli.telefono);
+                          setViewMode('encargos');
+                          setNewModalOpen(true);
+                        }}
+                        className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#F97316] hover:bg-[#EA580C] text-white rounded-xl cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Crear Encargo</span>
+                      </button>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openClienteModal(cli)}
+                          className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-emerald-950 dark:hover:bg-emerald-900 text-slate-800 dark:text-slate-100 rounded-xl cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </button>
+
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setClienteToDelete(cli)}
+                            aria-label={`Eliminar cliente ${cli.nombre}`}
+                            className="min-h-[36px] inline-flex items-center justify-center px-2.5 py-1.5 text-xs font-semibold bg-red-50 hover:bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-300 rounded-xl cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
+          {/* State Filters */}
+          <div className="flex items-center gap-1.5 p-1 bg-slate-200/80 dark:bg-[#0E1E19] border border-slate-300/60 dark:border-emerald-900/60 rounded-2xl overflow-x-auto">
+            {(
+              [
+                { id: 'todos', label: `Todos (${encargos.length})` },
+                { id: 'pendiente_sena', label: 'Pendiente de seña' },
+                { id: 'senado_consulta', label: 'Señado / En consulta' },
+                { id: 'listo_entregar', label: 'Listo para entregar' },
+                { id: 'completado', label: 'Completado' },
+              ] as const
+            ).map((tab) => {
+              const active = filterEstado === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterEstado(tab.id)}
+                  className={`min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#064E3B] text-white'
+                      : 'text-[#475569] dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Encargo Cards */}
       {filteredEncargos.length === 0 ? (
         <div className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/60 rounded-3xl p-12 text-center space-y-2">
           <ClipboardList className="w-8 h-8 text-slate-400 mx-auto" />
@@ -354,14 +616,20 @@ export function KazitaEncargosView({
                   {/* Client & Seller Info */}
                   <div className="bg-[#F3F4F6] dark:bg-[#071310] rounded-2xl p-3.5 space-y-2 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-[#475569] dark:text-slate-400">Cliente: </span>
                         <span className="font-bold text-slate-900 dark:text-slate-100">
                           {enc.clienteNombre}
                         </span>
-                        <span className="text-[#475569] dark:text-slate-400 ml-2 font-mono">
+                        <span className="text-[#475569] dark:text-slate-400 font-mono">
                           ({enc.clienteTelefono})
                         </span>
+                        {enc.clienteId && clienteMap.has(enc.clienteId) && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#064E3B] dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950 px-2 py-0.5 rounded-md">
+                            <UserCheck className="w-3 h-3 text-[#F97316]" />
+                            <span>Agendado</span>
+                          </span>
+                        )}
                       </div>
 
                       {waDigits.length >= 7 && (
@@ -496,6 +764,8 @@ export function KazitaEncargosView({
           })}
         </div>
       )}
+        </>
+      )}
 
       {/* Modal: Nuevo Encargo Manual */}
       {newModalOpen && (
@@ -573,6 +843,27 @@ export function KazitaEncargosView({
                   />
                 </div>
               </div>
+
+              {clientes.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <BookUser className="w-3.5 h-3.5 text-[#F97316]" />
+                    <span>Elegir de Agenda de Clientes (opcional)</span>
+                  </label>
+                  <select
+                    value={selectedClienteId}
+                    onChange={(e) => handleSelectAgendado(e.target.value)}
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
+                  >
+                    <option value="">+ Nuevo cliente (se agendará automáticamente)</option>
+                    {clientes.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre} ({c.telefono}) · {c.totalEncargos} encargos
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -727,6 +1018,125 @@ export function KazitaEncargosView({
         </div>
       )}
 
+      {/* Modal: Agendar / Editar Cliente */}
+      {clienteModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/55 dark:bg-black/75 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"
+          onClick={() => setClienteModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-[#0E1E19] border border-slate-200 dark:border-emerald-900/70 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-emerald-900/60 pb-3">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                {editingCliente ? 'Editar Cliente Agendado' : 'Agendar Nuevo Cliente'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setClienteModalOpen(false)}
+                className="p-2 text-slate-400 hover:text-slate-800 rounded-xl cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveClienteSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nombre completo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={cliNombre}
+                  onChange={(e) => setCliNombre(e.target.value)}
+                  placeholder="Ej. Lucía Fernández"
+                  className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    WhatsApp / Teléfono *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    minLength={4}
+                    value={cliTelefono}
+                    onChange={(e) => setCliTelefono(e.target.value)}
+                    placeholder="54911..."
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono bg-white dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Email (opcional)
+                  </label>
+                  <input
+                    type="email"
+                    value={cliEmail}
+                    onChange={(e) => setCliEmail(e.target.value)}
+                    placeholder="cliente@correo.com"
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              {vendedores.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Vendedor asignado
+                  </label>
+                  <select
+                    value={cliVendedorId}
+                    onChange={(e) => setCliVendedorId(e.target.value)}
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm bg-white dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
+                  >
+                    {vendedores.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Notas de preferencia
+                </label>
+                <textarea
+                  rows={2}
+                  value={cliNotas}
+                  onChange={(e) => setCliNotas(e.target.value)}
+                  placeholder="Talle, horario preferido de retiro, observaciones..."
+                  className="w-full px-3.5 py-2 text-sm bg-white dark:bg-[#071310] border border-slate-200 dark:border-emerald-900 rounded-xl"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setClienteModalOpen(false)}
+                  className="min-h-[42px] px-4 py-2 text-xs font-semibold text-[#475569] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[42px] px-5 py-2 text-sm font-bold bg-[#064E3B] hover:bg-[#053D2E] text-white rounded-2xl cursor-pointer"
+                >
+                  Guardar Cliente
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Confirmar Entrega Final */}
       <ConfirmDialog
         open={Boolean(encargoToComplete)}
@@ -743,6 +1153,25 @@ export function KazitaEncargosView({
           if (encargoToComplete) {
             onActualizarEncargo(encargoToComplete.id, { estado: 'completado' });
             setEncargoToComplete(null);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(clienteToDelete)}
+        title="Eliminar cliente de la agenda"
+        description={
+          clienteToDelete
+            ? `¿Seguro que deseas eliminar a "${clienteToDelete.nombre}" de la agenda? Los encargos existentes conservarán su nombre y teléfono.`
+            : ''
+        }
+        confirmLabel="Eliminar"
+        cancelLabel="Cancelar"
+        onCancel={() => setClienteToDelete(null)}
+        onConfirm={() => {
+          if (clienteToDelete) {
+            onDeleteCliente(clienteToDelete.id);
+            setClienteToDelete(null);
           }
         }}
       />
