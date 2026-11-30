@@ -1,6 +1,6 @@
 package com.kazita.app.model
 
-const val KAZITA_APP_VERSION = "2.1.7"
+const val KAZITA_APP_VERSION = "2.1.8"
 const val KAZITA_ADMIN_EMAIL = "elizondoleon7@gmail.com"
 
 enum class UserRole(val raw: String) {
