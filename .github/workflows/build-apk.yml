@@ -89,6 +89,13 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "../release-apk/kazita-v${APP_VERSION}.apk"
             echo "apk_mode=kotlin-debug-universal" >> "$GITHUB_OUTPUT"
           fi
+          CERT_INFO=$(keytool -printcert -jarfile ../release-apk/kazita-android.apk || true)
+          APK_SHA1=$(echo "$CERT_INFO" | awk -F'SHA1: ' '/SHA1:/{print $2; exit}' | xargs)
+          APK_SHA256=$(echo "$CERT_INFO" | awk -F'SHA256: ' '/SHA256:/{print $2; exit}' | xargs)
+          echo "apk_sha1=${APK_SHA1:-no-detectado}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256:-no-detectado}" >> "$GITHUB_OUTPUT"
+          echo "APK SHA-1: ${APK_SHA1:-no-detectado}"
+          echo "APK SHA-256: ${APK_SHA256:-no-detectado}"
 
       - name: Subir APK como artefacto de GitHub Actions
         uses: actions/upload-artifact@v4
@@ -111,6 +118,11 @@ jobs:
 
             1. Descarga el archivo **kazita-android.apk** (o **kazita-v${{ steps.version.outputs.app_version }}.apk**).
             2. Ábrelo desde tu teléfono Android para instalar o actualizar la app.
+
+            ### Huellas de firma de esta APK (para Google Sign-In en Firebase Console)
+            - **Paquete Android**: `com.kazita.app`
+            - **SHA-1**: `${{ steps.build_apk.outputs.apk_sha1 }}`
+            - **SHA-256**: `${{ steps.build_apk.outputs.apk_sha256 }}`
           generate_release_notes: true
 
       - name: Incrementar versión siguiente en la rama principal tras liberar tag

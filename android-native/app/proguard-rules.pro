@@ -35,12 +35,11 @@
 }
 
 # ------------------------------------------------------------------------------
-# 3. Firebase SDK (Auth, Firestore, Messaging, Common, Tasks y gRPC/OkHttp)
+# 3. Firebase SDK (Auth, Firestore, Common, Tasks y gRPC/OkHttp)
 # ------------------------------------------------------------------------------
 -keep class com.google.firebase.** { *; }
--keep class com.google.firebase.messaging.** { *; }
--keep class com.google.firebase.iid.** { *; }
--keep class com.kazita.app.messaging.** { *; }
+-keep class com.google.firebase.auth.** { *; }
+-keep class com.google.firebase.auth.internal.** { *; }
 -keep class com.google.firestore.** { *; }
 -keepclassmembers class * {
     @com.google.firebase.firestore.PropertyName <fields>;
@@ -70,18 +69,24 @@
 -dontwarn org.codehaus.mojo.animal_snuff.IgnoreJRERequirement
 
 # ------------------------------------------------------------------------------
-# 4. AndroidX Credential Manager y Google Identity (Google Sign-In)
+# 4. AndroidX Credential Manager, Custom Tabs y Google Identity (Google Sign-In)
 # ------------------------------------------------------------------------------
 -keep class androidx.credentials.** { *; }
 -keep interface androidx.credentials.** { *; }
 -keep class * implements androidx.credentials.CredentialProvider { *; }
 -keep class androidx.credentials.playservices.** { *; }
+-keepclassmembers class androidx.credentials.playservices.CredentialProviderPlayServicesImpl {
+    public <init>(android.content.Context);
+}
+-keep class androidx.browser.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
 -keep class com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption { *; }
+-keep class com.google.android.libraries.identity.googleid.GetGoogleIdOption { *; }
 -keep class * extends androidx.credentials.CustomCredential { *; }
 -keep class com.google.android.gms.auth.api.identity.** { *; }
 
 -dontwarn androidx.credentials.**
+-dontwarn androidx.browser.**
 -dontwarn com.google.android.libraries.identity.googleid.**
 
 # ------------------------------------------------------------------------------

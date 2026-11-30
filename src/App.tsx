@@ -23,12 +23,6 @@ import { useKazitaStore, type CreateEncargoPayload } from './services/kazitaStor
 import { normalizeCatalogoSlug } from './services/firestoreService';
 import { getFriendlyErrorMessage } from './utils/errorMessages';
 import {
-  enviarNotificacionEncargo,
-  marcarNotificacionEncargoLeida,
-  registrarDispositivoFcm,
-  subscribeNotificacionesEncargo,
-} from './services/fcmNotificationService';
-import {
   DEFAULT_PLATAFORMA_CONFIG,
   deleteNegocio,
   getDaysRemaining,
@@ -236,10 +230,6 @@ export default function App() {
   const [downloadPageOpen, setDownloadPageOpen] = useState<boolean>(() =>
     parseDownloadRouteFromLocation()
   );
-  const [pushStatus, setPushStatus] = useState<'granted' | 'denied' | 'default' | 'unsupported'>(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
-    return Notification.permission;
-  });
   const [liveEncargoToast, setLiveEncargoToast] = useState<{
     id: string;
     titulo: string;
@@ -586,108 +576,21 @@ export default function App() {
     [store.vendedores, store.activeVendedorId]
   );
 
-  // Register Web FCM Push Device + Live Owner/Seller Encargo Notification Listener
-  useEffect(() => {
-    if (!firebaseUser || !liveUsuario || !liveUsuario.activo) return;
-    const isOwner = liveUsuario.rol === 'admin';
-    const targetNegocioId = resolvedOwnStore?.id || liveUsuario.negocioId || '';
-    if (!targetNegocioId) return;
-
-    let unsubForeground: (() => void) | undefined;
-    void registrarDispositivoFcm({
-      uid: liveUsuario.uid,
-      email: liveUsuario.email,
-      rol: liveUsuario.rol,
-      negocioId: targetNegocioId,
-      vendedorId: activeVendedor?.id || liveUsuario.uid,
-      interactive: false,
-      onForegroundMessage: (payload) => {
-        setLiveEncargoToast({
-          id: payload.data?.encargoId || `fcm_${Date.now()}`,
-          titulo: payload.title,
-          cuerpo: payload.body,
-        });
-      },
-    }).then((res) => {
-      setPushStatus(res.status);
-      unsubForeground = res.unsubscribeForeground;
-    });
-
-    const unsubNotifs = subscribeNotificacionesEncargo({
-      negocioId: targetNegocioId,
-      isOwner,
-      userUid: liveUsuario.uid,
-      userEmail: liveUsuario.email,
-      onNotificacion: (notif) => {
-        setLiveEncargoToast({
-          id: notif.id,
-          titulo: notif.titulo,
-          cuerpo: notif.cuerpo,
-        });
-      },
-    });
-
-    return () => {
-      unsubForeground?.();
-      unsubNotifs();
-    };
-  }, [firebaseUser, liveUsuario, resolvedOwnStore?.id, activeVendedor?.id]);
-
-  const handleEnablePushNotifications = useCallback(async () => {
-    if (!liveUsuario) {
-      if (typeof window !== 'undefined' && 'Notification' in window) {
-        const perm = await Notification.requestPermission();
-        setPushStatus(perm);
-      }
-      return;
-    }
-    const targetNegocioId = resolvedOwnStore?.id || liveUsuario.negocioId;
-    const res = await registrarDispositivoFcm({
-      uid: liveUsuario.uid,
-      email: liveUsuario.email,
-      rol: liveUsuario.rol,
-      negocioId: targetNegocioId,
-      vendedorId: activeVendedor?.id || liveUsuario.uid,
-      interactive: true,
-    });
-    setPushStatus(res.status);
-  }, [liveUsuario, resolvedOwnStore?.id, activeVendedor?.id]);
-
-  const handleCrearEncargoWithPush = useCallback(
+  const handleCrearEncargoWithAlert = useCallback(
     (payload: CreateEncargoPayload) => {
       const created = store.crearEncargo(payload);
-      const targetSeller = store.vendedores.find((v) => v.id === created.vendedorId);
-      const targetNegocioId =
-        resolvedOwnStore?.id || liveNegocio?.id || activeStoreId;
-      const targetDuenoEmail =
-        resolvedOwnStore?.duenoPrincipalEmail ||
-        liveNegocio?.duenoPrincipalEmail ||
-        demoGov.negocios[0]?.duenoPrincipalEmail;
-
-      void enviarNotificacionEncargo({
-        encargo: created,
-        negocioId: targetNegocioId,
-        duenoEmail: targetDuenoEmail,
-        vendedorEmail: targetSeller?.email,
-        storeName: activeStoreNameOverride || store.config.nombreComercio,
-      });
+      const origenTexto = created.origen === 'catalogo' ? 'Catálogo en Vivo' : 'Mostrador';
+      const senaTexto = created.montoSena > 0 ? ` · Seña $${created.montoSena.toFixed(0)}` : '';
 
       setLiveEncargoToast({
         id: created.id,
         titulo: `Nuevo encargo: ${created.cantidad}x ${created.productoNombre}`,
-        cuerpo: `Cliente ${created.clienteNombre} · Avisando al Dueño y a ${created.vendedorNombre}`,
+        cuerpo: `Cliente: ${created.clienteNombre} · Vendedor: ${created.vendedorNombre} (${origenTexto}${senaTexto})`,
       });
 
       return created;
     },
-    [
-      store,
-      resolvedOwnStore,
-      liveNegocio,
-      activeStoreId,
-      demoGov.negocios,
-      activeStoreNameOverride,
-    ]
+    [store]
   );
 
   // Public Client Catalog Direct Route (/c/:slug)
@@ -700,7 +603,7 @@ export default function App() {
         isDark={isDark}
         onToggleTheme={toggleTheme}
         onRegistrarVenta={store.registrarVenta}
-        onCrearEncargo={handleCrearEncargoWithPush}
+        onCrearEncargo={handleCrearEncargoWithAlert}
         onExitCatalog={exitFullScreenCatalog}
         onNavigateToEncargos={() => {
           exitFullScreenCatalog();
@@ -1168,7 +1071,6 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    void marcarNotificacionEncargoLeida(liveEncargoToast.id);
                     setLiveEncargoToast(null);
                     setActiveTab('encargos');
                   }}
@@ -1179,10 +1081,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    void marcarNotificacionEncargoLeida(liveEncargoToast.id);
                     setLiveEncargoToast(null);
                   }}
-                  aria-label="Cerrar notificación"
+                  aria-label="Cerrar aviso"
                   className="p-1 text-emerald-200 hover:text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -1269,7 +1170,7 @@ export default function App() {
               productos={store.productos}
               vendedores={store.vendedores}
               activeVendedor={activeVendedor}
-              onCrearEncargo={handleCrearEncargoWithPush}
+              onCrearEncargo={handleCrearEncargoWithAlert}
               onActualizarEncargo={store.actualizarEncargo}
               onSaveCliente={store.saveCliente}
               onDeleteCliente={store.deleteCliente}
@@ -1286,7 +1187,7 @@ export default function App() {
               isDark={isDark}
               onToggleTheme={toggleTheme}
               onRegistrarVenta={store.registrarVenta}
-              onCrearEncargo={handleCrearEncargoWithPush}
+              onCrearEncargo={handleCrearEncargoWithAlert}
               onNavigateToEncargos={() => setActiveTab('encargos')}
               onOpenFullScreenRoute={openFullScreenCatalog}
               embedded
@@ -1357,8 +1258,6 @@ export default function App() {
                 authBusy={authBusy}
                 authError={authError}
                 demoMode={demoMode}
-                pushStatus={pushStatus}
-                onEnablePushNotifications={handleEnablePushNotifications}
               />
 
               {demoMode && activeNegocio && (

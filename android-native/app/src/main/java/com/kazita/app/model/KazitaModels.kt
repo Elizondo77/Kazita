@@ -196,27 +196,10 @@ data class Cliente(
     val updatedAtMs: Long = System.currentTimeMillis()
 )
 
-data class NotificacionEncargo(
+data class AlertaEncargoPantalla(
     val id: String = "",
-    val negocioId: String? = null,
-    val encargoId: String = "",
-    val productoId: String = "",
-    val productoNombre: String = "",
-    val cantidad: Int = 1,
-    val totalEncargo: Double = 0.0,
-    val clienteId: String? = null,
-    val clienteNombre: String = "",
-    val clienteTelefono: String = "",
-    val vendedorId: String = "",
-    val vendedorNombre: String = "",
-    val vendedorEmail: String? = null,
-    val duenoEmail: String? = null,
     val titulo: String = "",
     val cuerpo: String = "",
-    val origen: String = "manual",
-    val canalEnvio: String = "cliente_fcm_firestore",
-    val tokensDestinoCount: Int = 0,
-    val leida: Boolean = false,
     val createdAtMs: Long = System.currentTimeMillis()
 )
 

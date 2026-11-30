@@ -1,12 +1,16 @@
 package com.kazita.app.data
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialCustomException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -22,6 +26,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
 import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
 
 object KazitaFirebase {
     const val PROJECT_ID = "groovy-griffin-dw2pc"
@@ -49,15 +54,35 @@ object KazitaFirebase {
         if (initialized) return
         synchronized(this) {
             if (initialized) return
-            if (FirebaseApp.getApps(context).isEmpty()) {
-                val options = FirebaseOptions.Builder()
-                    .setProjectId(PROJECT_ID)
-                    .setApplicationId(APP_ID)
-                    .setApiKey(API_KEY)
-                    .setStorageBucket(STORAGE_BUCKET)
-                    .setGcmSenderId(SENDER_ID)
-                    .build()
-                FirebaseApp.initializeApp(context.applicationContext, options)
+            val appCtx = context.applicationContext
+            if (FirebaseApp.getApps(appCtx).isEmpty()) {
+                val androidAppIdRes = appCtx.resources.getIdentifier(
+                    "google_app_id",
+                    "string",
+                    appCtx.packageName
+                )
+                val androidAppId = if (androidAppIdRes != 0) {
+                    appCtx.getString(androidAppIdRes).trim()
+                } else {
+                    ""
+                }
+
+                val defaultInitialized = if (androidAppId.isNotEmpty()) {
+                    FirebaseApp.initializeApp(appCtx) != null
+                } else {
+                    false
+                }
+
+                if (!defaultInitialized) {
+                    val options = FirebaseOptions.Builder()
+                        .setProjectId(PROJECT_ID)
+                        .setApplicationId(androidAppId.ifEmpty { APP_ID })
+                        .setApiKey(API_KEY)
+                        .setStorageBucket(STORAGE_BUCKET)
+                        .setGcmSenderId(SENDER_ID)
+                        .build()
+                    FirebaseApp.initializeApp(appCtx, options)
+                }
             }
             try {
                 val fs = db()
@@ -76,6 +101,57 @@ object KazitaFirebase {
 
     fun db(): FirebaseFirestore =
         FirebaseFirestore.getInstance(FirebaseApp.getInstance(), FIRESTORE_DATABASE_ID)
+
+    @Suppress("DEPRECATION")
+    fun getAppSigningFingerprints(context: Context): Pair<String, String>? {
+        return try {
+            val pm = context.packageManager
+            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val pkgInfo = pm.getPackageInfo(
+                    context.packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+                val signingInfo = pkgInfo.signingInfo ?: return null
+                if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo.signingCertificateHistory
+                }
+            } else {
+                val pkgInfo = pm.getPackageInfo(
+                    context.packageName,
+                    PackageManager.GET_SIGNATURES
+                )
+                pkgInfo.signatures
+            }
+            val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return null
+            val sha1 = digestHex(certBytes, "SHA-1")
+            val sha256 = digestHex(certBytes, "SHA-256")
+            sha1 to sha256
+        } catch (e: Exception) {
+            Log.w("KazitaFirebase", "Could not read APK signing fingerprint: ${e.message}")
+            null
+        }
+    }
+
+    private fun digestHex(bytes: ByteArray, algorithm: String): String {
+        val digest = MessageDigest.getInstance(algorithm).digest(bytes)
+        return digest.joinToString(":") { "%02X".format(it) }
+    }
+
+    fun isSignatureOrConfigError(error: Throwable): Boolean {
+        val raw = error.message.orEmpty()
+        val lower = raw.lowercase()
+        return lower.contains("developer_error") ||
+            lower.contains("10:") ||
+            lower.contains("28444") ||
+            lower.contains("16:") ||
+            lower.contains("certificate hash") ||
+            lower.contains("not authorized to use firebase authentication") ||
+            lower.contains("app-not-authorized") ||
+            error is GetCredentialProviderConfigurationException ||
+            error is GetCredentialCustomException
+    }
 
     suspend fun signInWithGoogle(activityContext: Context): FirebaseUser {
         val credentialManager = CredentialManager.create(activityContext)
@@ -115,15 +191,23 @@ object KazitaFirebase {
         throw IllegalStateException("Tipo de credencial Google no soportado.")
     }
 
-    fun friendlyGoogleAuthError(error: Throwable): String {
+    fun friendlyGoogleAuthError(error: Throwable, context: Context? = null): String {
         val raw = error.message.orEmpty()
         val lower = raw.lowercase()
+        val fingerprints = context?.let { getAppSigningFingerprints(it) }
+        val shaHint = fingerprints?.let { (sha1, _) ->
+            " Registra el paquete ${context.packageName} y este SHA-1 en Firebase Console -> Configuración del proyecto -> Tus apps Android: $sha1"
+        } ?: " Registra el paquete com.kazita.app y la huella SHA-1 de esta compilación en Firebase Console -> Configuración del proyecto."
+
         return when {
-            error is GetCredentialCancellationException -> ""
+            error is GetCredentialCancellationException ->
+                "El selector de cuentas de Google en el dispositivo no pudo abrirse o fue cerrado.$shaHint"
             error is NoCredentialException ->
-                "No se encontró ninguna cuenta de Google activa en este dispositivo o el selector fue bloqueado. Agrega una cuenta Google en Ajustes del teléfono e inténtalo de nuevo."
-            lower.contains("developer_error") || lower.contains("10:") || lower.contains("28444") ->
-                "Configuración de firma pendiente: registra el paquete com.kazita.app y la huella SHA-1/SHA-256 de esta compilación en Firebase Console -> Configuración del proyecto."
+                "No se encontró una cuenta Google lista en el selector del sistema. Prueba abrir en navegador seguro o verifica que tengas una cuenta Google activa en Ajustes del teléfono."
+            isSignatureOrConfigError(error) ->
+                "Falta autorizar la firma de este APK en Firebase / Google Cloud.$shaHint"
+            lower.contains("web_context_canceled") || lower.contains("canceled by the user") ->
+                ""
             lower.contains("network") || lower.contains("unavailable") || lower.contains("timeout") ->
                 "No se pudo conectar con Google/Firebase por falta de conexión o red inestable."
             error is FirebaseFirestoreException && error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
@@ -134,7 +218,7 @@ object KazitaFirebase {
                 "El inicio de sesión con Google está deshabilitado en Firebase Authentication."
             error is GetCredentialException ->
                 error.errorMessage?.toString()?.takeIf { it.isNotBlank() }
-                    ?: "No se pudo completar el selector de cuentas Google."
+                    ?: "No se pudo completar el selector de cuentas Google.$shaHint"
             else -> raw.ifBlank { "No se pudo iniciar sesión con Google." }
         }
     }

@@ -1,38 +1,14 @@
 package com.kazita.app
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -48,17 +24,12 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthWebException
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.kazita.app.data.KazitaFirebase
-import com.kazita.app.messaging.KazitaMessagingService
-import com.kazita.app.model.KAZITA_APP_VERSION
-import com.kazita.app.model.KazitaDemoRole
-import com.kazita.app.model.KazitaTab
-import com.kazita.app.theme.CoralVibrant
-import com.kazita.app.theme.EmeraldDeep
 import com.kazita.app.theme.KazitaTheme
-import com.kazita.app.theme.SlateSecondary
-import com.kazita.app.ui.components.KazitaBrandLogoImage
+import com.kazita.app.ui.screens.AuthGateScreen
 import com.kazita.app.ui.screens.KazitaMainApp
 import com.kazita.app.viewmodel.KazitaViewModel
 import kotlinx.coroutines.launch
@@ -68,24 +39,12 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var credentialManager: CredentialManager
-    private var pendingEncargoNotification by mutableStateOf(false)
-
-    private val requestNotificationsLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (!granted) {
-            Log.i(TAG, "Permiso POST_NOTIFICATIONS no otorgado por el usuario.")
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         KazitaFirebase.ensureInitialized(applicationContext)
-        KazitaMessagingService.ensureChannel(applicationContext)
-        requestPushPermissionIfNeeded()
-        checkNotificationIntent(intent)
 
         auth = FirebaseAuth.getInstance()
         credentialManager = CredentialManager.create(this)
@@ -94,19 +53,19 @@ class MainActivity : ComponentActivity() {
             val vm: KazitaViewModel = viewModel()
             val state by vm.uiState.collectAsState()
 
-            LaunchedEffect(pendingEncargoNotification, state.firebaseUser, state.demoMode) {
-                if (pendingEncargoNotification && (state.firebaseUser != null || state.demoMode)) {
-                    vm.setTab(KazitaTab.ENCARGOS)
-                    pendingEncargoNotification = false
-                }
+            LaunchedEffect(Unit) {
+                resumePendingBrowserAuth(vm)
             }
 
             KazitaTheme(darkTheme = state.darkTheme) {
                 if (state.authReady && state.firebaseUser == null && !state.demoMode) {
-                    KazitaLoginScreen(
+                    AuthGateScreen(
                         authBusy = state.authBusy,
+                        authStatusNote = state.authStatusNote,
                         authError = state.authError,
+                        detectedSha1 = state.detectedSha1,
                         onGoogleSignIn = { signInWithGoogle(vm) },
+                        onGoogleBrowserSignIn = { signInWithGoogleBrowserFallback(vm) },
                         onEnterDemoRole = { role -> vm.enterDemoRole(role) }
                     )
                 } else {
@@ -114,6 +73,7 @@ class MainActivity : ComponentActivity() {
                         vm = vm,
                         state = state,
                         onGoogleSignInClick = { signInWithGoogle(vm) },
+                        onGoogleBrowserSignInClick = { signInWithGoogleBrowserFallback(vm) },
                         onSignOutClick = { signOutWithGoogle(vm) }
                     )
                 }
@@ -121,34 +81,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        checkNotificationIntent(intent)
-    }
-
-    private fun checkNotificationIntent(intent: Intent?) {
-        val encargoId = intent?.getStringExtra("encargoId")
-        val tipo = intent?.getStringExtra("tipo")
-        if (!encargoId.isNullOrBlank() || tipo == "nuevo_encargo") {
-            pendingEncargoNotification = true
-        }
-    }
-
-    private fun requestPushPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                requestNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    private suspend fun resumePendingBrowserAuth(vm: KazitaViewModel) {
+        val pendingTask = auth.pendingAuthResult ?: return
+        vm.setAuthBusy(true, "Completando sesión con Google...")
+        try {
+            val authResult = pendingTask.await()
+            val user = authResult?.user
+            if (user != null) {
+                vm.onFirebaseUserSignedIn(user)
+            } else {
+                vm.setAuthError(null)
             }
+        } catch (e: Exception) {
+            handleBrowserAuthException(e, vm)
         }
     }
 
     private fun signInWithGoogle(vm: KazitaViewModel) {
-        vm.setAuthBusy(true)
+        vm.setAuthBusy(true, "Abriendo selector de Google...")
         val webClientId = getString(R.string.default_web_client_id)
 
         val googleIdOption = GetGoogleIdOption.Builder()
@@ -162,6 +112,7 @@ class MainActivity : ComponentActivity() {
             .build()
 
         lifecycleScope.launch {
+            val startMs = SystemClock.elapsedRealtime()
             try {
                 val result = try {
                     credentialManager.getCredential(
@@ -179,18 +130,68 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 handleSignInResult(result, vm)
-            } catch (_: GetCredentialCancellationException) {
-                vm.setAuthError(null)
+            } catch (e: GetCredentialCancellationException) {
+                val elapsed = SystemClock.elapsedRealtime() - startMs
+                Log.w(TAG, "Credential selector canceled after ${elapsed}ms: ${e.message}")
+                if (elapsed < 1500L) {
+                    // Play Services suele abortar silenciosamente antes de mostrar UI cuando falta SHA-1 o cuenta lista.
+                    signInWithGoogleBrowserFallback(vm)
+                } else {
+                    vm.setAuthError(null)
+                }
             } catch (e: NoCredentialException) {
-                vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e))
+                Log.w(TAG, "No native credential available; falling back to browser", e)
+                signInWithGoogleBrowserFallback(vm)
             } catch (e: GetCredentialException) {
-                Log.w(TAG, "Credential Manager error", e)
-                vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e))
+                Log.w(TAG, "Credential Manager error; falling back to browser", e)
+                signInWithGoogleBrowserFallback(vm)
             } catch (e: Exception) {
-                Log.e(TAG, "Unexpected Google Sign-In error", e)
-                vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e))
+                Log.e(TAG, "Unexpected native Google Sign-In error; falling back to browser", e)
+                signInWithGoogleBrowserFallback(vm)
             }
         }
+    }
+
+    private fun signInWithGoogleBrowserFallback(vm: KazitaViewModel) {
+        vm.setAuthBusy(true, "Abriendo inicio con Google en navegador seguro...")
+        lifecycleScope.launch {
+            try {
+                val provider = OAuthProvider.newBuilder("google.com")
+                    .addCustomParameter("prompt", "select_account")
+                    .build()
+
+                val pending = auth.pendingAuthResult
+                val authResult = if (pending != null) {
+                    pending.await()
+                } else {
+                    auth.startActivityForSignInWithProvider(this@MainActivity, provider).await()
+                }
+
+                val user = authResult?.user
+                if (user != null) {
+                    vm.onFirebaseUserSignedIn(user)
+                } else {
+                    vm.setAuthError("Firebase no devolvió el usuario autenticado.", null)
+                }
+            } catch (e: Exception) {
+                handleBrowserAuthException(e, vm)
+            }
+        }
+    }
+
+    private fun handleBrowserAuthException(e: Exception, vm: KazitaViewModel) {
+        val webCanceled = (e as? FirebaseAuthWebException)?.errorCode == "ERROR_WEB_CONTEXT_CANCELED" ||
+            e.message?.contains("canceled by the user", ignoreCase = true) == true
+        if (webCanceled) {
+            vm.setAuthError(null)
+            return
+        }
+        Log.e(TAG, "Browser Google OAuth failed", e)
+        val sha1 = KazitaFirebase.getAppSigningFingerprints(applicationContext)?.first
+        vm.setAuthError(
+            KazitaFirebase.friendlyGoogleAuthError(e, applicationContext),
+            sha1
+        )
     }
 
     private suspend fun handleSignInResult(
@@ -209,7 +210,7 @@ class MainActivity : ComponentActivity() {
                 vm.setAuthError("Token de Google inválido. Intenta nuevamente.")
             }
         } else {
-            vm.setAuthError("Tipo de credencial de Google no compatible.")
+            signInWithGoogleBrowserFallback(vm)
         }
     }
 
@@ -225,7 +226,8 @@ class MainActivity : ComponentActivity() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Firebase signInWithCredential failed", e)
-            vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e))
+            val sha1 = KazitaFirebase.getAppSigningFingerprints(applicationContext)?.first
+            vm.setAuthError(KazitaFirebase.friendlyGoogleAuthError(e, applicationContext), sha1)
         }
     }
 
@@ -243,135 +245,5 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "KazitaMainActivity"
-    }
-}
-
-@Composable
-fun KazitaLoginScreen(
-    authBusy: Boolean,
-    authError: String?,
-    onGoogleSignIn: () -> Unit,
-    onEnterDemoRole: (KazitaDemoRole) -> Unit
-) {
-    val context = LocalContext.current
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(EmeraldDeep)
-            .systemBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(Modifier.height(16.dp))
-        KazitaBrandLogoImage(width = 164.dp, height = 118.dp)
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Gestión de stock, ventas en equipo, catálogo y encargos",
-            color = Color.White.copy(alpha = 0.88f),
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(22.dp))
-
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(
-                    text = "Iniciar sesión en tu comercio",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = Color(0xFF0F172A)
-                )
-                Text(
-                    text = "Conecta tu cuenta Google habilitada para acceder al inventario, ventas y señas sincronizadas.",
-                    fontSize = 13.sp,
-                    color = SlateSecondary
-                )
-
-                if (!authError.isNullOrBlank()) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text(
-                            text = authError,
-                            color = Color(0xFFB91C1C),
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = onGoogleSignIn,
-                    enabled = !authBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = CoralVibrant),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    if (authBusy) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Conectando con Google...", fontWeight = FontWeight.Bold)
-                    } else {
-                        Icon(Icons.Rounded.AccountCircle, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Iniciar sesión con Google", fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text(
-                    text = "Explorar demostración sin cuenta",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    color = SlateSecondary
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { onEnterDemoRole(KazitaDemoRole.ADMIN) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Dueño", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = { onEnterDemoRole(KazitaDemoRole.VENDEDOR) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Vendedor", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Kazita Android v$KAZITA_APP_VERSION · ${context.packageName}",
-            color = Color.White.copy(alpha = 0.65f),
-            fontSize = 11.sp
-        )
-        Spacer(Modifier.height(16.dp))
     }
 }

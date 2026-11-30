@@ -27,8 +27,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kazita.app.model.AccessLockReason
+import com.kazita.app.model.AlertaEncargoPantalla
 import com.kazita.app.model.Negocio
-import com.kazita.app.model.NotificacionEncargo
 import com.kazita.app.model.PlataformaConfig
 import com.kazita.app.theme.CoralVibrant
 import com.kazita.app.theme.EmeraldDeep
@@ -334,12 +334,12 @@ fun KazitaOwnerExpiryNotice(
 }
 
 @Composable
-fun KazitaPushNotificationBanner(
-    notif: NotificacionEncargo?,
+fun KazitaInScreenEncargoAlert(
+    alerta: AlertaEncargoPantalla?,
     onOpenEncargos: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    if (notif == null) return
+    if (alerta == null) return
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF7ED)),
@@ -355,13 +355,13 @@ fun KazitaPushNotificationBanner(
             Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = CoralVibrant)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = notif.titulo.ifBlank { "Nuevo encargo recibido" },
+                    text = alerta.titulo.ifBlank { "Nuevo encargo recibido" },
                     color = Color(0xFF0F172A),
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
                 )
                 Text(
-                    text = notif.cuerpo,
+                    text = alerta.cuerpo,
                     color = Color(0xFF475569),
                     fontSize = 12.sp
                 )

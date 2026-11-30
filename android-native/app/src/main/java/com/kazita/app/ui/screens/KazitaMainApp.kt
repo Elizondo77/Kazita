@@ -27,10 +27,12 @@ fun KazitaMainApp(
     vm: KazitaViewModel,
     state: KazitaUiState,
     onGoogleSignInClick: (() -> Unit)? = null,
+    onGoogleBrowserSignInClick: (() -> Unit)? = null,
     onSignOutClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val triggerSignIn = onGoogleSignInClick ?: { vm.signInWithGoogle(context) }
+    val triggerBrowserSignIn = onGoogleBrowserSignInClick ?: triggerSignIn
     val triggerSignOut = onSignOutClick ?: { vm.signOut() }
 
     if (!state.authReady || (state.firebaseUser != null && state.authBusy && state.liveUsuario == null)) {
@@ -71,7 +73,7 @@ fun KazitaMainApp(
                         )
                     }
                     Text(
-                        text = "Validando acceso y sincronizando tu comercio...",
+                        text = state.authStatusNote ?: "Validando acceso y sincronizando tu comercio...",
                         fontSize = 12.sp,
                         color = Color(0xFF475569)
                     )
@@ -84,8 +86,11 @@ fun KazitaMainApp(
     if (state.firebaseUser == null && !state.demoMode) {
         AuthGateScreen(
             authBusy = state.authBusy,
+            authStatusNote = state.authStatusNote,
             authError = state.authError,
+            detectedSha1 = state.detectedSha1,
             onGoogleSignIn = triggerSignIn,
+            onGoogleBrowserSignIn = triggerBrowserSignIn,
             onEnterDemoRole = { vm.enterDemoRole(it) }
         )
         return
@@ -256,13 +261,13 @@ fun KazitaMainApp(
     ) { padding ->
         Column(modifier = Modifier.padding(padding)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                KazitaPushNotificationBanner(
-                    notif = state.latestPushNotif,
+                KazitaInScreenEncargoAlert(
+                    alerta = state.alertaEncargo,
                     onOpenEncargos = {
-                        vm.dismissPushNotif()
+                        vm.dismissAlertaEncargo()
                         vm.setTab(KazitaTab.ENCARGOS)
                     },
-                    onDismiss = { vm.dismissPushNotif() }
+                    onDismiss = { vm.dismissAlertaEncargo() }
                 )
                 if (!state.updateBannerDismissed) {
                     KazitaUpdateBanner(
@@ -366,9 +371,6 @@ fun KazitaMainApp(
                     gearEarningsUnlocked = state.gearEarningsUnlocked,
                     demoMode = state.demoMode,
                     userEmail = state.firebaseUser?.email,
-                    fcmToken = state.fcmToken,
-                    feedbackMessage = state.feedbackMessage,
-                    onActivatePush = { vm.activarPushNotificaciones() },
                     onUnlockGear = { vm.unlockGearEarnings(it) },
                     onLockGear = { vm.lockGearEarnings() },
                     onUpdateConfig = { n, s, wa, msg, pin, hide, reqPin ->

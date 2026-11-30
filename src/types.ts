@@ -182,30 +182,6 @@ export interface Cliente {
   updatedAtMs: number;
 }
 
-export interface NotificacionEncargo {
-  id: string;
-  negocioId?: string;
-  encargoId: string;
-  productoId: string;
-  productoNombre: string;
-  cantidad: number;
-  totalEncargo: number;
-  clienteId?: string;
-  clienteNombre: string;
-  clienteTelefono: string;
-  vendedorId: string;
-  vendedorNombre: string;
-  vendedorEmail?: string;
-  duenoEmail?: string;
-  titulo: string;
-  cuerpo: string;
-  origen: 'catalogo' | 'manual';
-  canalEnvio: 'cloud_function_fcm' | 'cliente_fcm_firestore';
-  tokensDestinoCount: number;
-  leida: boolean;
-  createdAtMs: number;
-}
-
 export interface Encargo {
   id: string;
   negocioId?: string;

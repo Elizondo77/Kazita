@@ -23,7 +23,9 @@ data class KazitaUiState(
     val darkTheme: Boolean = false,
     val authReady: Boolean = true,
     val authBusy: Boolean = false,
+    val authStatusNote: String? = null,
     val authError: String? = null,
+    val detectedSha1: String? = null,
     val firebaseUser: FirebaseUser? = null,
     val liveUsuario: Usuario? = null,
     val liveNegocio: Negocio? = null,
@@ -44,15 +46,13 @@ data class KazitaUiState(
     val isOnline: Boolean = true,
     val simulatedOfflineHours: Double? = null,
     val feedbackMessage: String? = null,
-    val fcmToken: String? = null,
-    val latestPushNotif: NotificacionEncargo? = null
+    val alertaEncargo: AlertaEncargoPantalla? = null
 )
 
 class KazitaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val govRepo = KazitaGovernanceRepository(application.applicationContext)
     private val storeRepo = KazitaStoreRepository(application.applicationContext)
-    private val notifRepo = KazitaNotificationRepository(application.applicationContext)
 
     private val _uiState = MutableStateFlow(KazitaUiState())
     val uiState: StateFlow<KazitaUiState> = _uiState.asStateFlow()
@@ -61,7 +61,6 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
     private var negociosJob: Job? = null
     private var ownNegJob: Job? = null
     private var membersJob: Job? = null
-    private var notifsJob: Job? = null
 
     init {
         KazitaFirebase.ensureInitialized(application.applicationContext)
@@ -81,15 +80,29 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun clearFeedback() {
-        _uiState.update { it.copy(feedbackMessage = null, authError = null) }
+        _uiState.update { it.copy(feedbackMessage = null, authError = null, detectedSha1 = null) }
     }
 
-    fun setAuthBusy(busy: Boolean) {
-        _uiState.update { it.copy(authBusy = busy, authError = if (busy) null else it.authError) }
+    fun setAuthBusy(busy: Boolean, statusNote: String? = null) {
+        _uiState.update {
+            it.copy(
+                authBusy = busy,
+                authStatusNote = if (busy) statusNote else null,
+                authError = if (busy) null else it.authError,
+                detectedSha1 = if (busy) null else it.detectedSha1
+            )
+        }
     }
 
-    fun setAuthError(message: String?) {
-        _uiState.update { it.copy(authBusy = false, authError = message) }
+    fun setAuthError(message: String?, sha1: String? = null) {
+        _uiState.update {
+            it.copy(
+                authBusy = false,
+                authStatusNote = null,
+                authError = message,
+                detectedSha1 = if (message.isNullOrBlank()) null else sha1
+            )
+        }
     }
 
     fun onFirebaseUserSignedIn(user: FirebaseUser) {
@@ -98,16 +111,27 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
 
     fun signInWithGoogle(activityContext: Context) {
         viewModelScope.launch {
-            _uiState.update { it.copy(authBusy = true, authError = null) }
+            _uiState.update {
+                it.copy(
+                    authBusy = true,
+                    authStatusNote = "Conectando con Google...",
+                    authError = null,
+                    detectedSha1 = null
+                )
+            }
             try {
                 val user = KazitaFirebase.signInWithGoogle(activityContext)
                 onFirebaseAuthenticated(user)
             } catch (e: Exception) {
-                val friendly = KazitaFirebase.friendlyGoogleAuthError(e)
+                val appCtx = getApplication<Application>().applicationContext
+                val friendly = KazitaFirebase.friendlyGoogleAuthError(e, appCtx)
+                val sha1 = if (friendly.isNotBlank()) KazitaFirebase.getAppSigningFingerprints(appCtx)?.first else null
                 _uiState.update {
                     it.copy(
                         authBusy = false,
-                        authError = friendly.ifBlank { null }
+                        authStatusNote = null,
+                        authError = friendly.ifBlank { null },
+                        detectedSha1 = sha1
                     )
                 }
             }
@@ -116,7 +140,16 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun onFirebaseAuthenticated(user: FirebaseUser) {
         viewModelScope.launch {
-            _uiState.update { it.copy(firebaseUser = user, demoMode = false, authBusy = true, authError = null) }
+            _uiState.update {
+                it.copy(
+                    firebaseUser = user,
+                    demoMode = false,
+                    authBusy = true,
+                    authStatusNote = "Validando acceso en tu comercio...",
+                    authError = null,
+                    detectedSha1 = null
+                )
+            }
             try {
                 val res = govRepo.resolveGoogleUserWorkspace(user)
                 govRepo.recordLastOnlineSync()
@@ -129,28 +162,22 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                         pendingActivation = res.pendingActivation,
                         snapshot = snap,
                         authBusy = false,
+                        authStatusNote = null,
                         authReady = true,
                         sellerPrivacyUnlocked = false,
                         gearEarningsUnlocked = false
                     )
                 }
                 startFirestoreObservers(res.usuario)
-                if (res.usuario.activo && !res.pendingActivation) {
-                    val token = notifRepo.registrarTokenFcm(
-                        uid = res.usuario.uid,
-                        email = res.usuario.email,
-                        rol = res.usuario.rol,
-                        negocioId = res.usuario.negocioId,
-                        vendedorId = snap.activeVendedorId
-                    )
-                    _uiState.update { it.copy(fcmToken = token) }
-                }
             } catch (e: Exception) {
+                val appCtx = getApplication<Application>().applicationContext
                 _uiState.update {
                     it.copy(
                         authBusy = false,
+                        authStatusNote = null,
                         authReady = true,
-                        authError = KazitaFirebase.friendlyGoogleAuthError(e).ifBlank { "Error validando cuenta Google." }
+                        authError = KazitaFirebase.friendlyGoogleAuthError(e, appCtx)
+                            .ifBlank { "Error validando cuenta Google." }
                     )
                 }
             }
@@ -162,7 +189,6 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         negociosJob?.cancel()
         ownNegJob?.cancel()
         membersJob?.cancel()
-        notifsJob?.cancel()
 
         platformJob = viewModelScope.launch {
             govRepo.observePlataformaConfig().collect { cfg ->
@@ -197,24 +223,6 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             }
-            if (usuario.activo) {
-                notifsJob = viewModelScope.launch {
-                    notifRepo.observeNotificacionesEncargo(
-                        negocioId = negId,
-                        isOwner = usuario.rol == UserRole.ADMIN,
-                        userUid = usuario.uid,
-                        userEmail = usuario.email
-                    ).collect { notif ->
-                        _uiState.update { it.copy(latestPushNotif = notif) }
-                        com.kazita.app.messaging.KazitaMessagingService.showLocalEncargoNotification(
-                            context = getApplication(),
-                            title = notif.titulo,
-                            body = notif.cuerpo,
-                            encargoId = notif.encargoId
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -223,12 +231,15 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         negociosJob?.cancel()
         ownNegJob?.cancel()
         membersJob?.cancel()
-        notifsJob?.cancel()
         _uiState.update {
             it.copy(
                 firebaseUser = null,
                 liveUsuario = null,
                 liveNegocio = null,
+                authBusy = false,
+                authStatusNote = null,
+                authError = null,
+                detectedSha1 = null,
                 pendingActivation = false,
                 demoMode = false,
                 activeOwnStore = null,
@@ -238,8 +249,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                 gearEarningsUnlocked = false,
                 expiryNoticeDismissed = false,
                 simulatedOfflineHours = null,
-                fcmToken = null,
-                latestPushNotif = null
+                alertaEncargo = null
             )
         }
     }
@@ -579,38 +589,8 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun activarPushNotificaciones() {
-        val st = _uiState.value
-        val user = st.liveUsuario
-        viewModelScope.launch {
-            if (user != null) {
-                val token = notifRepo.registrarTokenFcm(
-                    uid = user.uid,
-                    email = user.email,
-                    rol = user.rol,
-                    negocioId = activeStoreId(),
-                    vendedorId = st.snapshot.activeVendedorId
-                )
-                _uiState.update {
-                    it.copy(
-                        fcmToken = token,
-                        feedbackMessage = "Alertas push FCM sincronizadas para este dispositivo."
-                    )
-                }
-            } else {
-                _uiState.update {
-                    it.copy(feedbackMessage = "Notificaciones locales listas para avisos de encargos en esta demo.")
-                }
-            }
-        }
-    }
-
-    fun dismissPushNotif() {
-        val current = _uiState.value.latestPushNotif
-        _uiState.update { it.copy(latestPushNotif = null) }
-        if (current != null) {
-            viewModelScope.launch { notifRepo.marcarNotificacionLeida(current.id) }
-        }
+    fun dismissAlertaEncargo() {
+        _uiState.update { it.copy(alertaEncargo = null) }
     }
 
     fun saveCliente(
@@ -749,16 +729,15 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
             cur.copy(encargos = listOf(created) + cur.encargos, clientes = nextClientes)
         }
 
-        val activeNeg = activeNegocio()
-        viewModelScope.launch {
-            notifRepo.enviarNotificacionEncargo(
-                encargo = created,
-                negocioId = activeNeg?.id ?: created.negocioId,
-                duenoEmail = activeNeg?.duenoPrincipalEmail,
-                vendedorEmail = seller?.email,
-                storeName = activeNeg?.nombreComercio ?: prev.config.nombreComercio
-            )
-        }
+        val originLabel = if (origen == "catalogo") "Catálogo en Vivo" else "Mostrador"
+        val senaTexto = if (sena > 0) " · Seña $${sena.roundToInt()}" else ""
+        val alerta = AlertaEncargoPantalla(
+            id = created.id,
+            titulo = "Nuevo encargo: ${created.cantidad}x ${created.productoNombre}",
+            cuerpo = "Cliente: ${created.clienteNombre} · Vendedor: ${created.vendedorNombre} ($originLabel$senaTexto)",
+            createdAtMs = now
+        )
+        _uiState.update { it.copy(alertaEncargo = alerta) }
         return created
     }
 

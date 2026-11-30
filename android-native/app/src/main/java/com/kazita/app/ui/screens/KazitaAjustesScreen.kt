@@ -1,9 +1,5 @@
 package com.kazita.app.ui.screens
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,13 +13,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kazita.app.messaging.KazitaMessagingService
 import com.kazita.app.model.*
 import com.kazita.app.theme.*
 
@@ -37,23 +31,12 @@ fun KazitaAjustesScreen(
     gearEarningsUnlocked: Boolean,
     demoMode: Boolean,
     userEmail: String?,
-    fcmToken: String? = null,
-    feedbackMessage: String? = null,
-    onActivatePush: () -> Unit = {},
     onUnlockGear: (String) -> Boolean,
     onLockGear: () -> Unit,
     onUpdateConfig: (String?, String?, String?, String?, String?, Boolean?, Boolean?) -> Unit,
     onResetDemo: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val context = LocalContext.current
-    var pushGranted by remember { mutableStateOf(KazitaMessagingService.hasNotificationPermission(context)) }
-    val pushPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        pushGranted = granted
-        if (granted) onActivatePush()
-    }
     val isAdmin = role == KazitaRole.ADMIN
     var earningsExpanded by remember { mutableStateOf(false) }
     var pinInput by remember { mutableStateOf("") }
@@ -306,62 +289,6 @@ fun KazitaAjustesScreen(
                     ) {
                         Text("Guardar Cambios", fontWeight = FontWeight.Bold)
                     }
-                }
-            }
-        }
-
-        // Push Notifications (FCM) for Owner & Specific Seller
-        Card(
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = CoralVibrant)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Notificaciones Push de Encargos (FCM)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(
-                            text = if (pushGranted) {
-                                "Alertas activas en primer y segundo plano para Dueño y Vendedor asignado."
-                            } else {
-                                "Habilita las notificaciones para enterarte al instante cuando un cliente encargue."
-                            },
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                if (!fcmToken.isNullOrBlank()) {
-                    Text(
-                        text = "Dispositivo registrado para alertas (${fcmToken.take(18)}...)",
-                        fontSize = 11.sp,
-                        color = EmeraldDeep,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                if (!feedbackMessage.isNullOrBlank()) {
-                    Text(feedbackMessage, fontSize = 12.sp, color = EmeraldDeep, fontWeight = FontWeight.Bold)
-                }
-                Button(
-                    onClick = {
-                        if (!pushGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            pushPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            onActivatePush()
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CoralVibrant),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (pushGranted) "Sincronizar alertas push FCM" else "Activar notificaciones push",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
                 }
             }
         }
