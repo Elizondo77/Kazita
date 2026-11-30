@@ -48,10 +48,8 @@ jobs:
         with:
           gradle-version: 8.10.2
 
-      - name: Mostrar SHA-1 y SHA-256
-        run: |
-          keytool -list -v -keystore ruta/a/tu/archivo.jks -alias ${{ secrets.KEY_ALIAS }} -storepass ${{ secrets.KEYSTORE_PASSWORD }}
-    
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v4
 
       - name: Preparar versión de compilación y autoincremento
         id: version
@@ -89,8 +87,12 @@ jobs:
           trap 'rm -f app/release.keystore app/google-services.json' EXIT
 
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            mkdir -p app
             printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
             echo "google-services.json inyectado desde Secrets."
+          elif [ ! -f app/google-services.json ]; then
+            echo "ERROR: Falta GOOGLE_SERVICES_JSON_BASE64 en Secrets y no existe android-native/app/google-services.json." >&2
+            exit 1
           fi
 
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
