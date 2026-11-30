@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#064E3B" />
-    <title>Kazita para Android — Tu comercio organizado en el bolsillo</title>
+    <title>Kazita para Android — Descarga oficial APK</title>
     <meta
       name="description"
-      content="Descarga Kazita APK para Android. Controla stock, precios en $, ventas en equipo, catálogo en vivo por WhatsApp y encargos con seña desde tu celular."
+      content="Descarga Kazita APK para Android. Controla stock, precios en $, ventas en equipo, catálogo en vivo por WhatsApp, encargos con seña y acceso controlado con Google."
     />
 
     <!-- Fuentes tipográficas -->
@@ -18,8 +18,9 @@
       rel="stylesheet"
     />
 
-    <!-- Tailwind CSS por CDN (todo incluido en este único archivo index.html) -->
+    <!-- Tailwind CSS por CDN + generador QR ligero -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <script>
       tailwind.config = {
         theme: {
@@ -42,14 +43,14 @@
     </script>
   </head>
 
-  <body class="bg-slate-50 text-slateInk font-sans antialiased selection:bg-coral selection:text-white">
+  <body class="bg-slate-950 text-slateInk font-sans antialiased selection:bg-coral selection:text-white">
     <!-- =========================================================================
          CONFIGURA AQUÍ TU ENLACE DE DESCARGA DEL APK DE KAZITA
-         1. Sube tu archivo .apk a GitHub Releases (o Drive/servidor directo).
-         2. Reemplaza el texto "PEGA_AQUI_EL_ENLACE_DE_TU_APK" en el script de abajo
-            por tu enlace real, por ejemplo:
-            "https://github.com/TU-USUARIO/TU-REPO/releases/latest/download/kazita-android.apk"
-         Todos los botones "Descargar APK" de la página usarán ese enlace automáticamente.
+         1. Al compilar con GitHub Actions, el pipeline inyecta automáticamente:
+            versión (__KAZITA_VERSION__), tamaño MB (__KAZITA_SIZE_MB__),
+            SHA-256 (__KAZITA_SHA256__) y el enlace del último Release.
+         2. Si subes este archivo manualmente a otro hosting o repositorio,
+            solo reemplaza 'PEGA_AQUI_EL_ENLACE_DE_TU_APK' en el <script> final.
          ========================================================================= -->
 
     <!-- Barra de navegación superior -->
@@ -85,6 +86,7 @@
           <a href="#funciones" class="hover:text-white transition-colors whitespace-nowrap">Funciones</a>
           <a href="#equipo" class="hover:text-white transition-colors whitespace-nowrap">Dueño y equipo</a>
           <a href="#instalar" class="hover:text-white transition-colors whitespace-nowrap">Cómo instalar</a>
+          <a href="#verificacion" class="hover:text-white transition-colors whitespace-nowrap">SHA-256</a>
         </nav>
 
         <a
@@ -102,7 +104,7 @@
       </div>
     </header>
 
-    <!-- Aviso inline si aún no se pegó el enlace del APK -->
+    <!-- Aviso inline si aún no se configuró un enlace directo de descarga -->
     <div
       id="apk-placeholder-notice"
       role="status"
@@ -110,8 +112,8 @@
     >
       <div class="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <p class="font-medium">
-          Enlace pendiente de configurar: abre <code class="font-mono bg-amber-100 px-1.5 py-0.5 rounded text-xs">index.html</code> y reemplaza
-          <code class="font-mono bg-amber-100 px-1.5 py-0.5 rounded text-xs">PEGA_AQUI_EL_ENLACE_DE_TU_APK</code> por el link real de tu archivo .apk.
+          Enlace pendiente de configurar: abre <code class="font-mono bg-amber-100 px-1.5 py-0.5 rounded text-xs">docs/index.html</code> y reemplaza
+          <code class="font-mono bg-amber-100 px-1.5 py-0.5 rounded text-xs">PEGA_AQUI_EL_ENLACE_DE_TU_APK</code> por el link real de tu archivo .apk (o ejecuta el workflow de GitHub Actions).
         </p>
         <button
           type="button"
@@ -124,8 +126,8 @@
     </div>
 
     <main>
-      <!-- Hero Principal -->
-      <section id="inicio" class="bg-emeraldDeep text-white relative overflow-hidden">
+      <!-- Hero Oscuro de Alto Contraste + Tarjeta de Descarga, QR, Versión, Peso y WhatsApp -->
+      <section id="inicio" class="bg-gradient-to-b from-emeraldDeep via-emeraldDark to-slate-950 text-white relative overflow-hidden">
         <div
           aria-hidden="true"
           class="pointer-events-none absolute -top-32 -right-24 w-96 h-96 rounded-full bg-emerald-400/10 blur-3xl"
@@ -135,13 +137,22 @@
           class="pointer-events-none absolute -bottom-36 -left-24 w-80 h-80 rounded-full bg-coral/15 blur-3xl"
         ></div>
 
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-16 sm:pb-24 relative z-10">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-16 sm:pb-20 relative z-10">
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <!-- Columna de texto y CTA -->
+            <!-- Columna izquierda: Propuesta de valor + Descarga directa + Acciones secundarias -->
             <div class="lg:col-span-7 space-y-6">
-              <p class="font-mono text-xs uppercase tracking-[0.16em] text-emerald-200/90 font-semibold">
-                App nativa para Android · Gestión comercial
-              </p>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span class="inline-flex items-center gap-1.5 bg-white/10 border border-white/20 text-emerald-100 font-mono text-xs font-semibold px-3 py-1.5 rounded-full">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                  <span id="apk-version-label">__KAZITA_VERSION__</span>
+                </span>
+                <span class="inline-flex items-center gap-1.5 bg-white/10 border border-white/20 text-emerald-100 font-mono text-xs font-semibold px-3 py-1.5 rounded-full">
+                  <span>Peso: <strong id="apk-size-label" class="text-white">__KAZITA_SIZE_MB__</strong></span>
+                </span>
+                <span class="inline-flex items-center gap-1.5 bg-coral/20 border border-coral/40 text-orange-100 font-mono text-xs font-semibold px-3 py-1.5 rounded-full">
+                  Android 8.0+ · Kotlin Nativo
+                </span>
+              </div>
 
               <h1
                 class="font-display font-extrabold text-3xl sm:text-5xl leading-[1.1] tracking-tight text-white"
@@ -151,109 +162,101 @@
               </h1>
 
               <p class="text-base sm:text-lg text-emerald-100/90 leading-relaxed max-w-2xl">
-                Kazita ordena el día a día de tu negocio en una sola pantalla simple: precios en $, alertas de encargos cuando entra mercadería, catálogo listo para compartir por WhatsApp y ganancias protegidas con PIN.
+                Kazita ordena el día a día de tu comercio en una sola pantalla: ingreso rápido con cuenta Google, control de licencias por días y dispositivos, catálogo en vivo por WhatsApp y ganancias privadas con PIN.
               </p>
 
               <!-- Botón principal grande y llamativo de Descargar APK -->
-              <div id="descargar" class="pt-2 flex flex-col sm:flex-row sm:items-center gap-3.5">
-                <a
-                  href="#descargar"
-                  data-apk-link
-                  class="inline-flex items-center justify-center gap-3 bg-coral hover:bg-coralHover active:scale-[0.98] text-white font-display font-extrabold text-lg sm:text-xl px-7 py-4 min-h-[58px] rounded-2xl shadow-lg shadow-black/25 transition-all w-full sm:w-auto"
-                >
-                  <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 3v12" />
-                    <path d="m7 11 5 5 5-5" />
-                    <path d="M5 20h14" />
-                  </svg>
-                  <span>Descargar APK</span>
-                </a>
+              <div id="descargar" class="pt-1 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <a
+                    href="#descargar"
+                    data-apk-link
+                    class="inline-flex items-center justify-center gap-3 bg-coral hover:bg-coralHover active:scale-[0.98] text-white font-display font-extrabold text-lg sm:text-xl px-7 py-4 min-h-[60px] rounded-2xl shadow-xl shadow-black/30 transition-all w-full sm:w-auto"
+                  >
+                    <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 3v12" />
+                      <path d="m7 11 5 5 5-5" />
+                      <path d="M5 20h14" />
+                    </svg>
+                    <span>Descargar APK</span>
+                  </a>
 
-                <a
-                  href="#instalar"
-                  class="inline-flex items-center justify-center px-5 py-3.5 min-h-[54px] rounded-2xl border border-white/25 hover:bg-white/10 text-white font-display font-bold text-sm transition-colors w-full sm:w-auto"
-                >
-                  Ver pasos de instalación
-                </a>
+                  <a
+                    href="#instalar"
+                    class="inline-flex items-center justify-center px-5 py-3.5 min-h-[56px] rounded-2xl border border-white/25 hover:bg-white/10 text-white font-display font-bold text-sm transition-colors w-full sm:w-auto"
+                  >
+                    Cómo instalar en 4 pasos
+                  </a>
+                </div>
+
+                <!-- Botones secundarios: Copiar enlace y Compartir por WhatsApp -->
+                <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    id="copy-apk-link-btn"
+                    class="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 border border-white/20 text-white font-display font-semibold text-xs sm:text-sm px-4 py-2.5 min-h-[42px] rounded-xl transition-colors"
+                  >
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                    <span id="copy-apk-link-text">Copiar enlace</span>
+                  </button>
+
+                  <a
+                    id="whatsapp-share-link"
+                    href="#descargar"
+                    class="inline-flex items-center justify-center gap-2 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-100 font-display font-semibold text-xs sm:text-sm px-4 py-2.5 min-h-[42px] rounded-xl transition-colors"
+                  >
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+                    </svg>
+                    <span>Compartir por WhatsApp</span>
+                  </a>
+                </div>
               </div>
-
-              <p class="text-xs sm:text-sm text-emerald-200/80 font-medium pt-1">
-                Android 8.0 o superior · Instalador directo (.apk) · Gratis para tu equipo
-              </p>
             </div>
 
-            <!-- Columna visual: vista previa del teléfono Android con Kazita -->
+            <!-- Columna derecha: Tarjeta oscura de descarga + QR escaneable desde otro teléfono -->
             <div class="lg:col-span-5 flex justify-center lg:justify-end">
-              <div class="w-full max-w-[330px] bg-emeraldDark border border-white/15 rounded-[34px] p-3.5 shadow-2xl">
-                <div class="bg-slate-50 text-slateInk rounded-[26px] overflow-hidden">
-                  <!-- Cabecera de la app dentro de la vista previa -->
-                  <div class="bg-emeraldDeep text-white px-4 py-3.5 flex items-center justify-between">
-                    <div class="flex items-center gap-2.5">
-                      <div class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <path d="M4 11L12 4L20 11V19C20 19.5523 19.5523 20 19 20H5C4.44772 20 4 19.5523 4 19V11Z" fill="#FFFFFF" />
-                          <path d="M9.5 20V13.5C9.5 12.9477 9.94772 12.5 10.5 12.5H13.5C14.0523 12.5 14.5 12.9477 14.5 13.5V20H9.5Z" fill="#F97316" />
-                        </svg>
-                      </div>
-                      <div>
-                        <p class="font-display font-bold text-sm leading-tight">Almacén El Paso</p>
-                        <p class="text-[11px] text-emerald-200">Dueño · En línea</p>
-                      </div>
-                    </div>
-                    <div class="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center text-emerald-100" title="Tuerca privada">
-                      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+              <div class="w-full max-w-[360px] bg-slate-900/95 border border-white/15 rounded-[30px] p-5 shadow-2xl space-y-5">
+                <div class="flex items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-emeraldDeep border border-white/20 flex items-center justify-center shrink-0">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M4 11L12 4L20 11V19C20 19.5523 19.5523 20 19 20H5C4.44772 20 4 19.5523 4 19V11Z" fill="#FFFFFF" />
+                        <path d="M9.5 20V13.5C9.5 12.9477 9.94772 12.5 10.5 12.5H13.5C14.0523 12.5 14.5 12.9477 14.5 13.5V20H9.5Z" fill="#F97316" />
                       </svg>
                     </div>
+                    <div>
+                      <p class="font-display font-bold text-base text-white">Kazita Android</p>
+                      <p class="text-xs text-emerald-300 font-mono">com.kazita.app</p>
+                    </div>
                   </div>
+                  <span class="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                    APK OFICIAL
+                  </span>
+                </div>
 
-                  <!-- Contenido simulado limpio -->
-                  <div class="p-4 space-y-3">
-                    <!-- Aviso en pantalla de encargo -->
-                    <div class="rounded-2xl bg-orange-50 border border-orange-200 p-3">
-                      <p class="text-[11px] font-bold uppercase tracking-wide text-orange-700">
-                        Aviso de encargo con seña
-                      </p>
-                      <p class="text-xs font-semibold text-slate-800 mt-0.5">
-                        Campera Impermeable volvió a tener stock (seña $15.000).
-                      </p>
-                    </div>
+                <!-- Código QR generado dinámicamente con la URL de descarga -->
+                <div class="bg-white rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-2.5">
+                  <div id="qr-container" class="w-40 h-40 flex items-center justify-center">
+                    <span class="text-xs text-slate-400 font-mono">Generando QR...</span>
+                  </div>
+                  <p class="text-xs font-semibold text-slate-700 leading-snug">
+                    Escanea con la cámara de otro celular Android para abrir la descarga directa.
+                  </p>
+                </div>
 
-                    <!-- Resumen numérico -->
-                    <div class="grid grid-cols-2 gap-2.5">
-                      <div class="rounded-2xl bg-white border border-slate-200 p-3">
-                        <p class="text-[11px] text-slate-500 font-medium">Ventas hoy</p>
-                        <p class="font-display font-extrabold text-lg text-slateInk tabular-nums">$148.500</p>
-                      </div>
-                      <div class="rounded-2xl bg-white border border-slate-200 p-3">
-                        <p class="text-[11px] text-slate-500 font-medium">Stock activo</p>
-                        <p class="font-display font-extrabold text-lg text-emeraldDeep tabular-nums">64 items</p>
-                      </div>
-                    </div>
-
-                    <!-- Lista de productos ejemplo -->
-                    <div class="rounded-2xl bg-white border border-slate-200 divide-y divide-slate-100">
-                      <div class="px-3 py-2.5 flex items-center justify-between">
-                        <div>
-                          <p class="text-xs font-bold text-slateInk">Zapatilla Urbana</p>
-                          <p class="text-[11px] text-slate-500 tabular-nums">8 unidades · Activo</p>
-                        </div>
-                        <span class="font-display font-bold text-xs text-emeraldDeep tabular-nums">$42.900</span>
-                      </div>
-                      <div class="px-3 py-2.5 flex items-center justify-between">
-                        <div>
-                          <p class="text-xs font-bold text-slateInk">Mochila Escolar</p>
-                          <p class="text-[11px] text-orange-600 font-medium tabular-nums">Sin stock · Tomar seña</p>
-                        </div>
-                        <span class="font-display font-bold text-xs text-slateInk tabular-nums">$28.500</span>
-                      </div>
-                    </div>
-
-                    <!-- Acción rápida inferior -->
-                    <div class="bg-coral text-white rounded-xl py-2.5 px-3 text-center font-display font-bold text-xs">
-                      + Registrar venta rápida
-                    </div>
+                <!-- Resumen técnico dentro de la tarjeta -->
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                  <div class="rounded-xl bg-slate-800/80 border border-white/10 p-3">
+                    <p class="text-slate-400">Acceso seguro</p>
+                    <p class="font-display font-bold text-white mt-0.5">Google Sign-In</p>
+                  </div>
+                  <div class="rounded-xl bg-slate-800/80 border border-white/10 p-3">
+                    <p class="text-slate-400">Licencia y cupos</p>
+                    <p class="font-display font-bold text-emerald-300 mt-0.5">En tiempo real</p>
                   </div>
                 </div>
               </div>
@@ -263,104 +266,106 @@
       </section>
 
       <!-- Sección 1: Funciones principales en Bento Grid -->
-      <section id="funciones" class="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
-        <div class="max-w-2xl space-y-3 mb-10 sm:mb-14">
-          <p class="font-mono text-xs uppercase tracking-[0.16em] text-emeraldDeep font-semibold">
-            Funciones principales
-          </p>
-          <h2 class="font-display font-extrabold text-2xl sm:text-4xl tracking-tight text-slateInk" style="text-wrap: balance;">
-            Pensada para atender rápido en el mostrador y en la calle.
-          </h2>
-          <p class="text-slate-600 text-base">
-            Sin planillas enredadas ni pantallas llenas de botones innecesarios. Cada herramienta resuelve una tarea concreta de tu comercio.
-          </p>
-        </div>
+      <section id="funciones" class="bg-slate-50 py-16 sm:py-24">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+          <div class="max-w-2xl space-y-3 mb-10 sm:mb-14">
+            <p class="font-mono text-xs uppercase tracking-[0.16em] text-emeraldDeep font-semibold">
+              Funciones principales
+            </p>
+            <h2 class="font-display font-extrabold text-2xl sm:text-4xl tracking-tight text-slateInk" style="text-wrap: balance;">
+              Pensada para atender rápido en el mostrador y en la calle.
+            </h2>
+            <p class="text-slate-600 text-base">
+              Sin planillas enredadas ni pantallas llenas de botones innecesarios. Cada herramienta resuelve una tarea concreta de tu comercio.
+            </p>
+          </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-12 gap-5">
-          <!-- Tarjeta 01 -->
-          <article class="md:col-span-7 bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm">
-            <div class="flex items-start justify-between gap-4">
-              <div class="w-12 h-12 rounded-2xl bg-emeraldDeep/10 text-emeraldDeep flex items-center justify-center shrink-0">
-                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-                  <path d="m3.3 7 8.7 5 8.7-5" />
-                  <path d="M12 22V12" />
-                </svg>
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-5">
+            <!-- Tarjeta 01 -->
+            <article class="md:col-span-7 bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm">
+              <div class="flex items-start justify-between gap-4">
+                <div class="w-12 h-12 rounded-2xl bg-emeraldDeep/10 text-emeraldDeep flex items-center justify-center shrink-0">
+                  <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                    <path d="m3.3 7 8.7 5 8.7-5" />
+                    <path d="M12 22V12" />
+                  </svg>
+                </div>
+                <span class="font-mono text-xs font-semibold text-slate-400">01</span>
               </div>
-              <span class="font-mono text-xs font-semibold text-slate-400">01</span>
-            </div>
-            <div class="space-y-2">
-              <h3 class="font-display font-bold text-xl text-slateInk">
-                Stock y precios en $ siempre al día
-              </h3>
-              <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
-                Carga tus productos con foto, precio en $, stock disponible y estado activo o pausado. Cuando un artículo se queda sin unidades, el equipo puede recibir encargos al instante sin perder la venta.
-              </p>
-            </div>
-          </article>
+              <div class="space-y-2">
+                <h3 class="font-display font-bold text-xl text-slateInk">
+                  Stock y precios en $ siempre al día
+                </h3>
+                <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
+                  Carga tus productos con foto, precio en $, stock disponible y estado activo o pausado. Cuando un artículo se queda sin unidades, el equipo puede recibir encargos al instante sin perder la venta.
+                </p>
+              </div>
+            </article>
 
-          <!-- Tarjeta 02 -->
-          <article class="md:col-span-5 bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm">
-            <div class="flex items-start justify-between gap-4">
-              <div class="w-12 h-12 rounded-2xl bg-coral/15 text-coralHover flex items-center justify-center shrink-0">
-                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
+            <!-- Tarjeta 02 -->
+            <article class="md:col-span-5 bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm">
+              <div class="flex items-start justify-between gap-4">
+                <div class="w-12 h-12 rounded-2xl bg-coral/15 text-coralHover flex items-center justify-center shrink-0">
+                  <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                </div>
+                <span class="font-mono text-xs font-semibold text-slate-400">02</span>
               </div>
-              <span class="font-mono text-xs font-semibold text-slate-400">02</span>
-            </div>
-            <div class="space-y-2">
-              <h3 class="font-display font-bold text-xl text-slateInk">
-                Ganancias privadas en la tuerca
-              </h3>
-              <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
-                Las métricas de ganancia real y comisiones quedan ocultas en la sección de la tuerca con PIN de 4 dígitos, para que muestres el celular al cliente con total tranquilidad.
-              </p>
-            </div>
-          </article>
+              <div class="space-y-2">
+                <h3 class="font-display font-bold text-xl text-slateInk">
+                  Ganancias privadas en la tuerca
+                </h3>
+                <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
+                  Las métricas de ganancia real y comisiones quedan ocultas en la sección de la tuerca con PIN de 4 dígitos, para que muestres el celular al cliente con total tranquilidad.
+                </p>
+              </div>
+            </article>
 
-          <!-- Tarjeta 03 -->
-          <article class="md:col-span-5 bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm">
-            <div class="flex items-start justify-between gap-4">
-              <div class="w-12 h-12 rounded-2xl bg-emeraldDeep/10 text-emeraldDeep flex items-center justify-center shrink-0">
-                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-                </svg>
+            <!-- Tarjeta 03 -->
+            <article class="md:col-span-5 bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm">
+              <div class="flex items-start justify-between gap-4">
+                <div class="w-12 h-12 rounded-2xl bg-emeraldDeep/10 text-emeraldDeep flex items-center justify-center shrink-0">
+                  <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+                  </svg>
+                </div>
+                <span class="font-mono text-xs font-semibold text-slate-400">03</span>
               </div>
-              <span class="font-mono text-xs font-semibold text-slate-400">03</span>
-            </div>
-            <div class="space-y-2">
-              <h3 class="font-display font-bold text-xl text-slateInk">
-                Catálogo en vivo por WhatsApp
-              </h3>
-              <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
-                Comparte tu catálogo por WhatsApp o redes sociales. Tus clientes consultan precios actualizados y eligen directo al vendedor con quien quieren hablar.
-              </p>
-            </div>
-          </article>
+              <div class="space-y-2">
+                <h3 class="font-display font-bold text-xl text-slateInk">
+                  Catálogo en vivo por WhatsApp
+                </h3>
+                <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
+                  Comparte tu catálogo por WhatsApp o redes sociales. Tus clientes consultan precios actualizados y eligen directo al vendedor con quien quieren hablar.
+                </p>
+              </div>
+            </article>
 
-          <!-- Tarjeta 04 -->
-          <article class="md:col-span-7 bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm">
-            <div class="flex items-start justify-between gap-4">
-              <div class="w-12 h-12 rounded-2xl bg-coral/15 text-coralHover flex items-center justify-center shrink-0">
-                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
-                  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-                  <path d="m9 14 2 2 4-4" />
-                </svg>
+            <!-- Tarjeta 04 -->
+            <article class="md:col-span-7 bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm">
+              <div class="flex items-start justify-between gap-4">
+                <div class="w-12 h-12 rounded-2xl bg-coral/15 text-coralHover flex items-center justify-center shrink-0">
+                  <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                    <path d="m9 14 2 2 4-4" />
+                  </svg>
+                </div>
+                <span class="font-mono text-xs font-semibold text-slate-400">04</span>
               </div>
-              <span class="font-mono text-xs font-semibold text-slate-400">04</span>
-            </div>
-            <div class="space-y-2">
-              <h3 class="font-display font-bold text-xl text-slateInk">
-                Encargos con seña y alertas visuales en pantalla
-              </h3>
-              <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
-                Anota cuánto dejó de seña cada cliente, guarda su WhatsApp en tu agenda comercial y recibe avisos en pantalla cuando el producto vuelve a tener stock para escribirle con un toque.
-              </p>
-            </div>
-          </article>
+              <div class="space-y-2">
+                <h3 class="font-display font-bold text-xl text-slateInk">
+                  Encargos con seña y alertas visuales en pantalla
+                </h3>
+                <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
+                  Anota cuánto dejó de seña cada cliente, guarda su WhatsApp en tu agenda comercial y recibe avisos en pantalla cuando el producto vuelve a tener stock para escribirle con un toque.
+                </p>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
 
@@ -369,10 +374,10 @@
         <div class="max-w-6xl mx-auto px-4 sm:px-6">
           <div class="max-w-2xl space-y-2 mb-10">
             <p class="font-mono text-xs uppercase tracking-[0.16em] text-emeraldDeep font-semibold">
-              Trabajo en equipo
+              Trabajo en equipo y control de licencias
             </p>
             <h2 class="font-display font-extrabold text-2xl sm:text-3xl tracking-tight text-slateInk">
-              Cada persona entra con su cuenta Google y ve lo que necesita.
+              Cada persona entra con Google según sus días y cupos habilitados.
             </h2>
           </div>
 
@@ -384,7 +389,7 @@
               </div>
               <ul class="space-y-2.5 text-sm sm:text-base text-slate-600">
                 <li>· Agrega productos, edita precios en $ y maneja el stock real.</li>
-                <li>· Habilita o pausa vendedores con su correo de Google y fija comisiones.</li>
+                <li>· Habilita o pausa vendedores con su correo de Google dentro del cupo.</li>
                 <li>· Consulta el balance completo y ganancias netas detrás del PIN privado.</li>
               </ul>
             </div>
@@ -404,77 +409,105 @@
         </div>
       </section>
 
-      <!-- Sección 3: Cómo instalar el APK en Android -->
-      <section id="instalar" class="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
-        <div class="max-w-2xl space-y-3 mb-10 sm:mb-12">
-          <p class="font-mono text-xs uppercase tracking-[0.16em] text-emeraldDeep font-semibold">
-            Instalación rápida en Android
-          </p>
-          <h2 class="font-display font-extrabold text-2xl sm:text-4xl tracking-tight text-slateInk">
-            Listo para usar en menos de 2 minutos.
-          </h2>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div class="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
-            <span class="font-mono text-xs font-bold text-coralHover">PASO 01</span>
-            <h3 class="font-display font-bold text-lg text-slateInk">Descarga el APK</h3>
-            <p class="text-sm text-slate-600 leading-relaxed">
-              Toca el botón naranja <strong>Descargar APK</strong> desde el navegador de tu teléfono Android.
+      <!-- Sección 3: Cómo instalar el APK en Android (incluye aviso Play Protect) -->
+      <section id="instalar" class="bg-slate-50 py-16 sm:py-24">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+          <div class="max-w-2xl space-y-3 mb-10 sm:mb-12">
+            <p class="font-mono text-xs uppercase tracking-[0.16em] text-emeraldDeep font-semibold">
+              Instalación rápida en Android
             </p>
+            <h2 class="font-display font-extrabold text-2xl sm:text-4xl tracking-tight text-slateInk">
+              Listo para usar en menos de 2 minutos.
+            </h2>
           </div>
 
-          <div class="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
-            <span class="font-mono text-xs font-bold text-coralHover">PASO 02</span>
-            <h3 class="font-display font-bold text-lg text-slateInk">Abre el archivo</h3>
-            <p class="text-sm text-slate-600 leading-relaxed">
-              Cuando finalice la descarga, toca la notificación superior o entra en tu carpeta Descargas.
-            </p>
-          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div class="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
+              <span class="font-mono text-xs font-bold text-coralHover">PASO 01</span>
+              <h3 class="font-display font-bold text-lg text-slateInk">Descarga el APK</h3>
+              <p class="text-sm text-slate-600 leading-relaxed">
+                Toca el botón naranja <strong>Descargar APK</strong> desde tu celular o escanea el QR de arriba.
+              </p>
+            </div>
 
-          <div class="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
-            <span class="font-mono text-xs font-bold text-coralHover">PASO 03</span>
-            <h3 class="font-display font-bold text-lg text-slateInk">Autoriza por única vez</h3>
-            <p class="text-sm text-slate-600 leading-relaxed">
-              Si Android lo pide, entra a Configuración y activa <strong>Permitir desde esta fuente</strong>.
-            </p>
-          </div>
+            <div class="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
+              <span class="font-mono text-xs font-bold text-coralHover">PASO 02</span>
+              <h3 class="font-display font-bold text-lg text-slateInk">Autoriza fuentes</h3>
+              <p class="text-sm text-slate-600 leading-relaxed">
+                Abre el archivo descargado y, si Android pregunta, activa <strong>Permitir desde esta fuente</strong>.
+              </p>
+            </div>
 
-          <div class="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
-            <span class="font-mono text-xs font-bold text-coralHover">PASO 04</span>
-            <h3 class="font-display font-bold text-lg text-slateInk">Entra con Google</h3>
-            <p class="text-sm text-slate-600 leading-relaxed">
-              Instala la app, ábrela e inicia sesión con tu cuenta de Google o prueba el modo demostración.
-            </p>
+            <div class="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
+              <span class="font-mono text-xs font-bold text-coralHover">PASO 03</span>
+              <h3 class="font-display font-bold text-lg text-slateInk">Aviso Play Protect</h3>
+              <p class="text-sm text-slate-600 leading-relaxed">
+                Al ser distribución directa fuera de Play Store, si aparece Play Protect toca <strong>Instalar de todas formas</strong>.
+              </p>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-3xl p-6 space-y-3">
+              <span class="font-mono text-xs font-bold text-coralHover">PASO 04</span>
+              <h3 class="font-display font-bold text-lg text-slateInk">Entra con Google</h3>
+              <p class="text-sm text-slate-600 leading-relaxed">
+                Abre Kazita, pulsa <strong>Iniciar sesión con Google</strong> y solicita alta al administrador si aún no estás habilitado.
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Sección 4: Bloque final de conversión -->
-      <section class="max-w-6xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24">
-        <div class="bg-emeraldDeep text-white rounded-[32px] p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8 shadow-xl">
-          <div class="space-y-3 max-w-xl">
-            <h2 class="font-display font-extrabold text-2xl sm:text-4xl tracking-tight" style="text-wrap: balance;">
-              Lleva el control de tu comercio en el bolsillo hoy mismo.
-            </h2>
-            <p class="text-emerald-100/90 text-sm sm:text-base">
-              Descarga Kazita APK en tu Android, organiza tu stock y empieza a vender con tu equipo en minutos.
-            </p>
+      <!-- Sección 4: Verificación de integridad SHA-256 + CTA final -->
+      <section id="verificacion" class="bg-slate-50 pb-16 sm:pb-24">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
+          <div class="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-sm">
+            <div class="space-y-2 min-w-0">
+              <p class="font-mono text-xs uppercase tracking-[0.14em] text-emeraldDeep font-semibold">
+                Verificación oficial del archivo (.apk)
+              </p>
+              <h3 class="font-display font-bold text-lg text-slateInk">
+                Hash SHA-256 de la compilación actual
+              </h3>
+              <p
+                id="apk-sha256-value"
+                class="font-mono text-xs sm:text-sm text-slate-600 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2.5 break-all"
+              >
+                __KAZITA_SHA256__
+              </p>
+            </div>
+            <button
+              type="button"
+              id="copy-sha256-btn"
+              class="inline-flex items-center justify-center gap-2 bg-slateInk hover:bg-slate-800 text-white font-display font-bold text-sm px-5 py-3 min-h-[46px] rounded-xl transition-colors shrink-0"
+            >
+              <span id="copy-sha256-text">Copiar SHA-256</span>
+            </button>
           </div>
 
-          <div class="shrink-0">
-            <a
-              href="#descargar"
-              data-apk-link
-              class="inline-flex items-center justify-center gap-3 bg-coral hover:bg-coralHover active:scale-[0.98] text-white font-display font-extrabold text-lg px-8 py-4 min-h-[58px] rounded-2xl shadow-lg shadow-black/25 transition-all w-full sm:w-auto"
-            >
-              <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3v12" />
-                <path d="m7 11 5 5 5-5" />
-                <path d="M5 20h14" />
-              </svg>
-              <span>Descargar APK</span>
-            </a>
+          <div class="bg-emeraldDeep text-white rounded-[32px] p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8 shadow-xl">
+            <div class="space-y-3 max-w-xl">
+              <h2 class="font-display font-extrabold text-2xl sm:text-4xl tracking-tight" style="text-wrap: balance;">
+                Lleva el control de tu comercio en el bolsillo hoy mismo.
+              </h2>
+              <p class="text-emerald-100/90 text-sm sm:text-base">
+                Descarga Kazita APK en tu Android, organiza tu stock y empieza a vender con tu equipo en minutos.
+              </p>
+            </div>
+
+            <div class="shrink-0">
+              <a
+                href="#descargar"
+                data-apk-link
+                class="inline-flex items-center justify-center gap-3 bg-coral hover:bg-coralHover active:scale-[0.98] text-white font-display font-extrabold text-lg px-8 py-4 min-h-[58px] rounded-2xl shadow-lg shadow-black/25 transition-all w-full sm:w-auto"
+              >
+                <svg class="w-6 h-6 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12" />
+                  <path d="m7 11 5 5 5-5" />
+                  <path d="M5 20h14" />
+                </svg>
+                <span>Descargar APK</span>
+              </a>
+            </div>
           </div>
         </div>
       </section>
@@ -486,23 +519,52 @@
         <p class="font-display font-bold text-slateInk">
           kazita · <span class="font-sans font-normal text-slate-500">Gestión de comercio para Android</span>
         </p>
-        <p>Instalador directo APK · Uso comercial</p>
+        <p>Instalador directo APK · Kotlin + Jetpack Compose</p>
       </div>
     </footer>
 
     <script>
       // =========================================================================
       // ESPACIO PARA PEGAR EL ENLACE DE TU APK:
-      // Reemplaza únicamente el valor entre comillas con la URL de descarga directa.
+      // Si publicas en GitHub, el workflow lo reemplaza automáticamente.
+      // Manualmente puedes pegar tu enlace directo aquí:
       // =========================================================================
       const APK_DOWNLOAD_URL = 'PEGA_AQUI_EL_ENLACE_DE_TU_APK';
+      const CI_VERSION_RAW = '__KAZITA_VERSION__';
+      const CI_SIZE_RAW = '__KAZITA_SIZE_MB__';
+      const CI_SHA256_RAW = '__KAZITA_SHA256__';
 
       (function () {
         const placeholder = 'PEGA_AQUI_EL_ENLACE_DE_TU_APK';
-        const hasRealUrl =
-          typeof APK_DOWNLOAD_URL === 'string' &&
-          APK_DOWNLOAD_URL.trim() !== '' &&
-          APK_DOWNLOAD_URL.trim() !== placeholder;
+        let resolvedUrl = typeof APK_DOWNLOAD_URL === 'string' ? APK_DOWNLOAD_URL.trim() : '';
+
+        // Autodetectar GitHub Releases latest si se hospeda en *.github.io sin URL fija
+        if ((!resolvedUrl || resolvedUrl === placeholder) && window.location.hostname.endsWith('.github.io')) {
+          const owner = window.location.hostname.split('.')[0];
+          const pathParts = window.location.pathname.split('/').filter(Boolean);
+          const repo = pathParts.length > 0 ? pathParts[0] : '';
+          if (owner && repo) {
+            resolvedUrl = 'https://github.com/' + owner + '/' + repo + '/releases/latest/download/kazita-android.apk';
+          }
+        }
+
+        const hasRealUrl = Boolean(resolvedUrl && resolvedUrl !== placeholder);
+
+        const versionEl = document.getElementById('apk-version-label');
+        if (versionEl) {
+          versionEl.textContent = CI_VERSION_RAW.startsWith('__') ? 'v2.1.5' : CI_VERSION_RAW;
+        }
+        const sizeEl = document.getElementById('apk-size-label');
+        if (sizeEl) {
+          sizeEl.textContent = CI_SIZE_RAW.startsWith('__') ? 'APK directo' : CI_SIZE_RAW;
+        }
+        const shaEl = document.getElementById('apk-sha256-value');
+        const resolvedSha = CI_SHA256_RAW.startsWith('__')
+          ? 'Se publicará automáticamente al finalizar el Release en GitHub Actions.'
+          : CI_SHA256_RAW;
+        if (shaEl) {
+          shaEl.textContent = resolvedSha;
+        }
 
         const links = document.querySelectorAll('[data-apk-link]');
         const notice = document.getElementById('apk-placeholder-notice');
@@ -510,7 +572,7 @@
 
         links.forEach(function (link) {
           if (hasRealUrl) {
-            link.setAttribute('href', APK_DOWNLOAD_URL.trim());
+            link.setAttribute('href', resolvedUrl);
             link.setAttribute('download', 'kazita-android.apk');
             link.setAttribute('rel', 'noopener noreferrer');
           } else {
@@ -528,6 +590,79 @@
           dismissBtn.addEventListener('click', function () {
             notice.classList.add('hidden');
           });
+        }
+
+        // Botón Copiar Enlace
+        const copyUrlBtn = document.getElementById('copy-apk-link-btn');
+        const copyUrlText = document.getElementById('copy-apk-link-text');
+        const urlToShare = hasRealUrl ? resolvedUrl : window.location.href;
+        if (copyUrlBtn && copyUrlText) {
+          copyUrlBtn.addEventListener('click', function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(urlToShare).then(function () {
+                copyUrlText.textContent = 'Enlace copiado';
+                setTimeout(function () {
+                  copyUrlText.textContent = 'Copiar enlace';
+                }, 2200);
+              });
+            }
+          });
+        }
+
+        // Botón Compartir por WhatsApp
+        const waBtn = document.getElementById('whatsapp-share-link');
+        if (waBtn) {
+          const waMsg =
+            'Descarga Kazita APK para Android: ' +
+            (hasRealUrl ? resolvedUrl : window.location.href);
+          waBtn.setAttribute('href', 'https://wa.me/?text=' + encodeURIComponent(waMsg));
+          waBtn.setAttribute('rel', 'noopener noreferrer');
+        }
+
+        // Botón Copiar SHA-256
+        const copyShaBtn = document.getElementById('copy-sha256-btn');
+        const copyShaText = document.getElementById('copy-sha256-text');
+        if (copyShaBtn && copyShaText) {
+          if (CI_SHA256_RAW.startsWith('__')) {
+            copyShaBtn.disabled = true;
+            copyShaBtn.classList.add('opacity-50', 'cursor-not-allowed');
+          } else {
+            copyShaBtn.addEventListener('click', function () {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(CI_SHA256_RAW).then(function () {
+                  copyShaText.textContent = 'SHA-256 copiado';
+                  setTimeout(function () {
+                    copyShaText.textContent = 'Copiar SHA-256';
+                  }, 2200);
+                });
+              }
+            });
+          }
+        }
+
+        // Código QR dinámico para escanear desde otro teléfono Android
+        const qrContainer = document.getElementById('qr-container');
+        if (qrContainer) {
+          const qrTarget = hasRealUrl ? resolvedUrl : window.location.href;
+          if (typeof window.qrcode === 'function' && qrTarget) {
+            try {
+              const qr = window.qrcode(0, 'M');
+              qr.addData(qrTarget);
+              qr.make();
+              qrContainer.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 1, scalable: true });
+              const svg = qrContainer.querySelector('svg');
+              if (svg) {
+                svg.setAttribute('class', 'w-full h-full');
+                svg.setAttribute('aria-label', 'Código QR de descarga de Kazita APK');
+              }
+            } catch (_e) {
+              qrContainer.innerHTML =
+                '<span class="text-xs text-slate-500 font-mono break-all">' + qrTarget + '</span>';
+            }
+          } else {
+            qrContainer.innerHTML =
+              '<span class="text-xs text-slate-500 font-mono break-all">' + qrTarget + '</span>';
+          }
         }
       })();
     </script>

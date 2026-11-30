@@ -691,6 +691,8 @@
         "maxVendedores": { "type": "integer" },
         "adminsUtilizados": { "type": "integer" },
         "vendedoresUtilizados": { "type": "integer" },
+        "maxDispositivos": { "type": "integer", "description": "Límite máximo de teléfonos Android vinculados simultáneamente." },
+        "dispositivosVinculados": { "type": "array", "description": "Lista acotada de hasta 20 teléfonos vinculados por licencia." },
         "diasHabilitados": { "type": "integer" },
         "fechaInicioMs": { "type": "integer" },
         "fechaVencimientoMs": { "type": "integer" },

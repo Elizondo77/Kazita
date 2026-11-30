@@ -23,6 +23,12 @@ export interface Usuario {
   updatedAt?: Timestamp | null;
 }
 
+export interface DispositivoVinculado {
+  deviceId: string;
+  modelo: string;
+  vinculadoAtMs: number;
+}
+
 export interface Negocio {
   id: string;
   nombreComercio: string;
@@ -32,6 +38,8 @@ export interface Negocio {
   maxVendedores: number;
   adminsUtilizados: number;
   vendedoresUtilizados: number;
+  maxDispositivos?: number;
+  dispositivosVinculados?: DispositivoVinculado[];
   diasHabilitados: number;
   fechaInicioMs: number;
   fechaVencimientoMs: number;

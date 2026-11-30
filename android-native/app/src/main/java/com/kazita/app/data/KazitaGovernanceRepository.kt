@@ -4,7 +4,10 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import com.kazita.app.model.*
 import com.kazita.app.theme.normalizeWhatsappDigits
 import kotlinx.coroutines.channels.awaitClose
@@ -17,23 +20,27 @@ data class OfflineWatchdogStatus(
     val elapsedHours: Double,
     val maxHours: Int,
     val expired: Boolean,
-    val remainingHours: Double
+    val remainingHours: Double,
+    val clockTampered: Boolean = false,
+    val rebootRequiresOnline: Boolean = false,
+    val securityReason: String? = null
 )
 
 data class WorkspaceResolution(
     val usuario: Usuario,
     val negocio: Negocio?,
-    val pendingActivation: Boolean
+    val pendingActivation: Boolean,
+    val deviceLimitReached: Boolean = false,
+    val validatedFromServer: Boolean = false
 )
 
 class KazitaGovernanceRepository(private val context: Context) {
 
-    private val prefs = context.getSharedPreferences("kazita_governance_prefs", Context.MODE_PRIVATE)
+    private val securityGuard = LicenseSecurityGuard(context)
 
     companion object {
-        private const val KEY_LAST_ONLINE_SYNC_MS = "last_online_sync_ms"
         private const val DAY_MS = 86_400_000.0
-        private const val HOUR_MS = 3_600_000.0
+        private const val DAY_LONG_MS = 86_400_000L
     }
 
     fun isNetworkOnline(): Boolean {
@@ -43,18 +50,10 @@ class KazitaGovernanceRepository(private val context: Context) {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    fun recordLastOnlineSync(nowMs: Long = System.currentTimeMillis()) {
-        prefs.edit().putLong(KEY_LAST_ONLINE_SYNC_MS, nowMs).apply()
-    }
+    fun getCurrentDeviceIdentity(): Pair<String, String> = securityGuard.getDeviceIdentity()
 
-    fun getLastOnlineSyncMs(): Long {
-        val saved = prefs.getLong(KEY_LAST_ONLINE_SYNC_MS, 0L)
-        if (saved <= 0L) {
-            val now = System.currentTimeMillis()
-            recordLastOnlineSync(now)
-            return now
-        }
-        return saved
+    fun recordLastOnlineSync(nowMs: Long = System.currentTimeMillis()) {
+        securityGuard.recordServerVerification(nowMs)
     }
 
     fun getOfflineWatchdogStatus(
@@ -63,24 +62,20 @@ class KazitaGovernanceRepository(private val context: Context) {
         simulatedOfflineHours: Double? = null
     ): OfflineWatchdogStatus {
         val maxH = maxOf(1, maxHorasOffline)
-        if (simulatedOfflineHours != null && simulatedOfflineHours >= 0.0) {
-            return OfflineWatchdogStatus(
-                elapsedHours = simulatedOfflineHours,
-                maxHours = maxH,
-                expired = simulatedOfflineHours > maxH,
-                remainingHours = maxOf(0.0, ((maxH - simulatedOfflineHours) * 10).toInt() / 10.0)
-            )
-        }
-        if (isOnline) {
-            return OfflineWatchdogStatus(0.0, maxH, false, maxH.toDouble())
-        }
-        val elapsed = maxOf(0.0, (System.currentTimeMillis() - getLastOnlineSyncMs()) / HOUR_MS)
-        val rounded = (elapsed * 10).toInt() / 10.0
+        val status = securityGuard.evaluateSecurity(
+            isOnline = isOnline,
+            maxHorasOffline = maxH,
+            simulatedOfflineHours = simulatedOfflineHours
+        )
+        val remaining = maxOf(0.0, ((maxH - status.elapsedOfflineHours) * 10).toInt() / 10.0)
         return OfflineWatchdogStatus(
-            elapsedHours = rounded,
+            elapsedHours = status.elapsedOfflineHours,
             maxHours = maxH,
-            expired = elapsed > maxH,
-            remainingHours = maxOf(0.0, ((maxH - elapsed) * 10).toInt() / 10.0)
+            expired = status.offlineExpired,
+            remainingHours = remaining,
+            clockTampered = status.clockTampered,
+            rebootRequiresOnline = status.rebootRequiresOnline,
+            securityReason = status.reason
         )
     }
 
@@ -182,10 +177,16 @@ class KazitaGovernanceRepository(private val context: Context) {
         val now = System.currentTimeMillis()
         val maxAdmins = negocio.maxAdmins.coerceIn(1, 100)
         val maxVendedores = negocio.maxVendedores.coerceIn(0, 500)
+        val maxDispositivos = negocio.maxDispositivos.coerceIn(1, 20)
         val dias = negocio.diasHabilitados.coerceIn(0, 3650)
         val maxOffline = negocio.maxHorasOffline.coerceIn(1, 720)
         val inicio = if (negocio.fechaInicioMs > 0L) negocio.fechaInicioMs else now
-        val vencimiento = if (negocio.fechaVencimientoMs > 0L) maxOf(inicio, negocio.fechaVencimientoMs) else inicio + dias * 86_400_000L
+        val vencimiento = if (negocio.fechaVencimientoMs > 0L) maxOf(inicio, negocio.fechaVencimientoMs) else inicio + dias * DAY_LONG_MS
+
+        val cleanDevices = negocio.dispositivosVinculados
+            .filter { it.deviceId.isNotBlank() }
+            .distinctBy { it.deviceId }
+            .take(20)
 
         val payload = negocio.copy(
             id = id,
@@ -195,6 +196,8 @@ class KazitaGovernanceRepository(private val context: Context) {
             maxVendedores = maxVendedores,
             adminsUtilizados = negocio.adminsUtilizados.coerceIn(0, maxAdmins),
             vendedoresUtilizados = negocio.vendedoresUtilizados.coerceIn(0, maxVendedores),
+            maxDispositivos = maxDispositivos,
+            dispositivosVinculados = cleanDevices,
             diasHabilitados = dias,
             fechaInicioMs = inicio,
             fechaVencimientoMs = vencimiento,
@@ -203,6 +206,34 @@ class KazitaGovernanceRepository(private val context: Context) {
         )
         KazitaFirebase.db().collection("negocios").document(id).set(payload).await()
         return payload
+    }
+
+    suspend fun extendNegocioDays(negocio: Negocio, extraDays: Int): Negocio {
+        val now = System.currentTimeMillis()
+        val baseEnd = maxOf(now, negocio.fechaVencimientoMs)
+        val nextEnd = baseEnd + extraDays.coerceAtLeast(1) * DAY_LONG_MS
+        val nextDays = ceil((nextEnd - negocio.fechaInicioMs).coerceAtLeast(0L) / DAY_MS).toInt().coerceIn(1, 3650)
+        return saveNegocio(
+            negocio.copy(
+                diasHabilitados = nextDays,
+                fechaVencimientoMs = nextEnd,
+                bloqueado = false,
+                motivoBloqueo = ""
+            )
+        )
+    }
+
+    suspend fun unlinkDeviceFromNegocio(negocio: Negocio, deviceId: String): Negocio {
+        val remaining = negocio.dispositivosVinculados.filterNot { it.deviceId == deviceId }
+        val now = System.currentTimeMillis()
+        KazitaFirebase.db().collection("negocios").document(negocio.id)
+            .update(
+                mapOf(
+                    "dispositivosVinculados" to remaining,
+                    "updatedAtMs" to now
+                )
+            ).await()
+        return negocio.copy(dispositivosVinculados = remaining, updatedAtMs = now)
     }
 
     suspend fun deleteNegocio(negocioId: String) {
@@ -308,14 +339,41 @@ class KazitaGovernanceRepository(private val context: Context) {
         }.await()
     }
 
-    suspend fun resolveGoogleUserWorkspace(user: FirebaseUser): WorkspaceResolution {
+    private suspend fun getDocPreferServer(
+        ref: com.google.firebase.firestore.DocumentReference,
+        forceServer: Boolean
+    ): Pair<DocumentSnapshot, Boolean> {
+        return try {
+            ref.get(Source.SERVER).await() to true
+        } catch (e: Exception) {
+            if (forceServer) throw e
+            ref.get(Source.DEFAULT).await() to false
+        }
+    }
+
+    private suspend fun getQueryPreferServer(
+        query: com.google.firebase.firestore.Query,
+        forceServer: Boolean
+    ): Pair<QuerySnapshot, Boolean> {
+        return try {
+            query.get(Source.SERVER).await() to true
+        } catch (e: Exception) {
+            if (forceServer) throw e
+            query.get(Source.DEFAULT).await() to false
+        }
+    }
+
+    suspend fun resolveGoogleUserWorkspace(
+        user: FirebaseUser,
+        forceServer: Boolean = false
+    ): WorkspaceResolution {
         val db = KazitaFirebase.db()
         val email = (user.email ?: "sin-correo@local.app").trim().lowercase()
         val nombre = (user.displayName ?: email.substringBefore("@")).ifBlank { "Usuario" }.take(120)
         val userRef = db.collection("usuarios").document(user.uid)
 
         if (KazitaFirebase.isSuperUsuarioEmail(email)) {
-            val existing = userRef.get().await()
+            val (existing, fromServer) = getDocPreferServer(userRef, forceServer)
             val payload = hashMapOf<String, Any>(
                 "uid" to user.uid,
                 "email" to email,
@@ -330,6 +388,9 @@ class KazitaGovernanceRepository(private val context: Context) {
             } else {
                 userRef.update(payload).await()
             }
+            if (fromServer) {
+                securityGuard.recordServerVerification()
+            }
             return WorkspaceResolution(
                 usuario = Usuario(
                     uid = user.uid,
@@ -340,7 +401,9 @@ class KazitaGovernanceRepository(private val context: Context) {
                     photoURL = user.photoUrl?.toString()
                 ),
                 negocio = null,
-                pendingActivation = false
+                pendingActivation = false,
+                deviceLimitReached = false,
+                validatedFromServer = fromServer
             )
         }
 
@@ -348,20 +411,27 @@ class KazitaGovernanceRepository(private val context: Context) {
         var matchedRole: UserRole? = null
         var matchedActivo = false
         var matchedMiembroId: String? = null
+        var matchedNegocioId: String? = null
+        var validatedFromServer = false
 
-        val ownerSnap = db.collection("negocios")
-            .whereEqualTo("duenoPrincipalEmail", email)
-            .get()
-            .await()
+        val (ownerSnap, ownerFromServer) = getQueryPreferServer(
+            db.collection("negocios").whereEqualTo("duenoPrincipalEmail", email),
+            forceServer
+        )
+        validatedFromServer = validatedFromServer || ownerFromServer
+
         if (!ownerSnap.isEmpty) {
             matchedNegocio = ownerSnap.documents.first().toObject(Negocio::class.java)
+            matchedNegocioId = matchedNegocio?.id
             matchedRole = UserRole.ADMIN
             matchedActivo = true
         } else {
-            val memSnap = db.collection("miembros_equipo")
-                .whereEqualTo("email", email)
-                .get()
-                .await()
+            val (memSnap, memFromServer) = getQueryPreferServer(
+                db.collection("miembros_equipo").whereEqualTo("email", email),
+                forceServer
+            )
+            validatedFromServer = validatedFromServer || memFromServer
+
             if (!memSnap.isEmpty) {
                 val memDoc = memSnap.documents.first()
                 val mem = memDoc.toObject(MiembroEquipo::class.java)
@@ -369,26 +439,27 @@ class KazitaGovernanceRepository(private val context: Context) {
                     matchedRole = if (mem.rol == "admin") UserRole.ADMIN else UserRole.VENDEDOR
                     matchedActivo = mem.activo
                     matchedMiembroId = memDoc.id
+                    matchedNegocioId = mem.negocioId
                     if (mem.uid != user.uid) {
                         db.collection("miembros_equipo").document(memDoc.id)
                             .update(mapOf("uid" to user.uid, "updatedAtMs" to System.currentTimeMillis()))
                             .await()
                     }
-                    matchedNegocio = db.collection("negocios").document(mem.negocioId).get().await()
-                        .toObject(Negocio::class.java)
                 }
             }
         }
 
-        val userSnap = userRef.get().await()
-        if (matchedNegocio != null && matchedRole != null) {
+        val (userSnap, _) = getDocPreferServer(userRef, forceServer)
+
+        // Sincronizar /usuarios/{uid} ANTES de leer /negocios/{id} para que miembros nuevos pasen reglas Zero-Trust sin PERMISSION_DENIED
+        if (matchedNegocioId != null && matchedRole != null) {
             val userPayload = hashMapOf<String, Any>(
                 "uid" to user.uid,
                 "email" to email,
                 "nombre" to nombre,
                 "rol" to matchedRole.raw,
                 "activo" to matchedActivo,
-                "negocioId" to matchedNegocio.id,
+                "negocioId" to matchedNegocioId,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (!matchedMiembroId.isNullOrBlank()) {
@@ -404,7 +475,7 @@ class KazitaGovernanceRepository(private val context: Context) {
                         put("nombre", nombre)
                         put("rol", matchedRole.raw)
                         put("activo", matchedActivo)
-                        put("negocioId", matchedNegocio.id)
+                        put("negocioId", matchedNegocioId)
                         if (!matchedMiembroId.isNullOrBlank()) {
                             put("miembroId", matchedMiembroId)
                         }
@@ -412,6 +483,53 @@ class KazitaGovernanceRepository(private val context: Context) {
                     }
                 ).await()
             }
+
+            if (matchedNegocio == null) {
+                val (negSnap, negFromServer) = getDocPreferServer(
+                    db.collection("negocios").document(matchedNegocioId),
+                    forceServer
+                )
+                validatedFromServer = validatedFromServer || negFromServer
+                matchedNegocio = negSnap.toObject(Negocio::class.java)
+            }
+
+            // Registrar hardware dentro de maxDispositivos (cuando el usuario está activo y la tienda cargó)
+            var deviceLimitReached = false
+            if (matchedNegocio != null && matchedActivo) {
+                val (deviceId, model) = securityGuard.getDeviceIdentity()
+                val alreadyLinked = matchedNegocio.dispositivosVinculados.any { it.deviceId == deviceId }
+                val limit = matchedNegocio.maxDispositivos.coerceIn(1, 20)
+                if (!alreadyLinked) {
+                    if (matchedNegocio.dispositivosVinculados.size < limit) {
+                        val updatedList = (matchedNegocio.dispositivosVinculados + DispositivoVinculado(
+                            deviceId = deviceId,
+                            modelo = model,
+                            vinculadoAtMs = System.currentTimeMillis()
+                        )).take(20)
+                        val now = System.currentTimeMillis()
+                        runCatching {
+                            db.collection("negocios").document(matchedNegocio.id)
+                                .update(
+                                    mapOf(
+                                        "dispositivosVinculados" to updatedList,
+                                        "updatedAtMs" to now
+                                    )
+                                ).await()
+                            matchedNegocio = matchedNegocio.copy(
+                                dispositivosVinculados = updatedList,
+                                updatedAtMs = now
+                            )
+                        }
+                    } else {
+                        deviceLimitReached = true
+                    }
+                }
+            }
+
+            if (validatedFromServer) {
+                securityGuard.recordServerVerification()
+            }
+
             return WorkspaceResolution(
                 usuario = Usuario(
                     uid = user.uid,
@@ -419,12 +537,14 @@ class KazitaGovernanceRepository(private val context: Context) {
                     nombre = nombre,
                     rol = matchedRole,
                     activo = matchedActivo,
-                    negocioId = matchedNegocio.id,
+                    negocioId = matchedNegocioId,
                     miembroId = matchedMiembroId,
                     photoURL = user.photoUrl?.toString()
                 ),
                 negocio = matchedNegocio,
-                pendingActivation = !matchedActivo
+                pendingActivation = !matchedActivo || matchedNegocio == null,
+                deviceLimitReached = deviceLimitReached,
+                validatedFromServer = validatedFromServer
             )
         }
 
@@ -442,10 +562,16 @@ class KazitaGovernanceRepository(private val context: Context) {
             ).await()
         }
 
+        if (validatedFromServer) {
+            securityGuard.recordServerVerification()
+        }
+
         return WorkspaceResolution(
             usuario = Usuario(user.uid, email, nombre, UserRole.VENDEDOR, false, null, null, user.photoUrl?.toString()),
             negocio = null,
-            pendingActivation = true
+            pendingActivation = true,
+            deviceLimitReached = false,
+            validatedFromServer = validatedFromServer
         )
     }
 }

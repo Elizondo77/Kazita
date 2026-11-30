@@ -119,6 +119,15 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidDispositivoVinculado(dev) {
+      return dev is map &&
+        dev.keys().hasAll(['deviceId', 'modelo', 'vinculadoAtMs']) &&
+        dev.keys().hasOnly(['deviceId', 'modelo', 'vinculadoAtMs']) &&
+        isValidId(dev.deviceId) &&
+        dev.modelo is string && dev.modelo.size() >= 1 && dev.modelo.size() <= 100 &&
+        dev.vinculadoAtMs is int && dev.vinculadoAtMs > 0;
+    }
+
     function isValidNegocio(data, negocioId) {
       return data.keys().hasAll([
           'id', 'nombreComercio', 'duenoPrincipalEmail', 'maxAdmins', 'maxVendedores',
@@ -129,6 +138,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'nombreComercio', 'duenoPrincipalEmail', 'esTiendaPropiaSuperUsuario',
           'maxAdmins', 'maxVendedores', 'adminsUtilizados', 'vendedoresUtilizados',
+          'maxDispositivos', 'dispositivosVinculados',
           'diasHabilitados', 'fechaInicioMs', 'fechaVencimientoMs', 'bloqueado',
           'motivoBloqueo', 'maxHorasOffline', 'createdAtMs', 'updatedAtMs'
         ]) &&
@@ -141,6 +151,12 @@ service cloud.firestore {
         data.maxVendedores is int && data.maxVendedores >= 0 && data.maxVendedores <= 500 &&
         data.adminsUtilizados is int && data.adminsUtilizados >= 0 && data.adminsUtilizados <= data.maxAdmins &&
         data.vendedoresUtilizados is int && data.vendedoresUtilizados >= 0 && data.vendedoresUtilizados <= data.maxVendedores &&
+        (!('maxDispositivos' in data) || (data.maxDispositivos is int && data.maxDispositivos >= 1 && data.maxDispositivos <= 20)) &&
+        (!('dispositivosVinculados' in data) || (
+          data.dispositivosVinculados is list &&
+          data.dispositivosVinculados.size() <= 20 &&
+          (data.dispositivosVinculados.size() == 0 || isValidDispositivoVinculado(data.dispositivosVinculados[0]))
+        )) &&
         data.diasHabilitados is int && data.diasHabilitados >= 0 && data.diasHabilitados <= 3650 &&
         data.fechaInicioMs is int && data.fechaInicioMs > 0 &&
         data.fechaVencimientoMs is int && data.fechaVencimientoMs >= data.fechaInicioMs &&
@@ -515,6 +531,23 @@ service cloud.firestore {
             incoming().maxHorasOffline == existing().maxHorasOffline &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'nombreComercio', 'adminsUtilizados', 'vendedoresUtilizados', 'updatedAtMs'
+            ])
+          ) ||
+          (
+            (existing().duenoPrincipalEmail.lower() == authEmail() || (isActiveUsuario() && getUsuarioData().negocioId == negocioId)) &&
+            existing().bloqueado == false &&
+            incoming().duenoPrincipalEmail == existing().duenoPrincipalEmail &&
+            incoming().maxAdmins == existing().maxAdmins &&
+            incoming().maxVendedores == existing().maxVendedores &&
+            incoming().diasHabilitados == existing().diasHabilitados &&
+            incoming().fechaInicioMs == existing().fechaInicioMs &&
+            incoming().fechaVencimientoMs == existing().fechaVencimientoMs &&
+            incoming().bloqueado == existing().bloqueado &&
+            incoming().maxHorasOffline == existing().maxHorasOffline &&
+            'dispositivosVinculados' in incoming() &&
+            incoming().dispositivosVinculados.size() <= (('maxDispositivos' in existing()) ? existing().maxDispositivos : 2) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'dispositivosVinculados', 'updatedAtMs'
             ])
           )
         );

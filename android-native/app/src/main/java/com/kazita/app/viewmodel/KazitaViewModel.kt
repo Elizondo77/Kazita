@@ -30,6 +30,8 @@ data class KazitaUiState(
     val liveUsuario: Usuario? = null,
     val liveNegocio: Negocio? = null,
     val pendingActivation: Boolean = false,
+    val deviceLimitReached: Boolean = false,
+    val currentDeviceId: String = "",
     val demoMode: Boolean = false,
     val demoRole: KazitaDemoRole = KazitaDemoRole.ADMIN,
     val superSection: SuperUsuarioSection = SuperUsuarioSection.LICENCIAS,
@@ -65,13 +67,13 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
     init {
         KazitaFirebase.ensureInitialized(application.applicationContext)
         val online = govRepo.isNetworkOnline()
-        if (online) govRepo.recordLastOnlineSync()
+        val (deviceId, _) = govRepo.getCurrentDeviceIdentity()
         val initialSnap = storeRepo.loadSnapshot("neg_almacen_el_paso", "Almacén El Paso")
-        _uiState.update { it.copy(isOnline = online, snapshot = initialSnap) }
+        _uiState.update { it.copy(isOnline = online, currentDeviceId = deviceId, snapshot = initialSnap) }
 
         val currentUser = KazitaFirebase.auth().currentUser
         if (currentUser != null) {
-            onFirebaseAuthenticated(currentUser)
+            onFirebaseAuthenticated(currentUser, forceServer = online)
         }
     }
 
@@ -106,7 +108,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onFirebaseUserSignedIn(user: FirebaseUser) {
-        onFirebaseAuthenticated(user)
+        onFirebaseAuthenticated(user, forceServer = true)
     }
 
     fun signInWithGoogle(activityContext: Context) {
@@ -121,7 +123,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
             }
             try {
                 val user = KazitaFirebase.signInWithGoogle(activityContext)
-                onFirebaseAuthenticated(user)
+                onFirebaseAuthenticated(user, forceServer = true)
             } catch (e: Exception) {
                 val appCtx = getApplication<Application>().applicationContext
                 val friendly = KazitaFirebase.friendlyGoogleAuthError(e, appCtx)
@@ -138,21 +140,20 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun onFirebaseAuthenticated(user: FirebaseUser) {
+    private fun onFirebaseAuthenticated(user: FirebaseUser, forceServer: Boolean = false) {
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     firebaseUser = user,
                     demoMode = false,
                     authBusy = true,
-                    authStatusNote = "Validando acceso en tu comercio...",
+                    authStatusNote = "Validando acceso en el servidor...",
                     authError = null,
                     detectedSha1 = null
                 )
             }
             try {
-                val res = govRepo.resolveGoogleUserWorkspace(user)
-                govRepo.recordLastOnlineSync()
+                val res = govRepo.resolveGoogleUserWorkspace(user, forceServer = forceServer)
                 val storeId = res.negocio?.id ?: "neg_almacen_el_paso"
                 val snap = storeRepo.loadSnapshot(storeId, res.negocio?.nombreComercio)
                 _uiState.update {
@@ -160,6 +161,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                         liveUsuario = res.usuario,
                         liveNegocio = res.negocio,
                         pendingActivation = res.pendingActivation,
+                        deviceLimitReached = res.deviceLimitReached,
                         snapshot = snap,
                         authBusy = false,
                         authStatusNote = null,
@@ -211,7 +213,13 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                             val nextCfg = st.snapshot.config.copy(nombreComercio = neg.nombreComercio)
                             val nextSnap = st.snapshot.copy(config = nextCfg)
                             storeRepo.saveSnapshot(neg.id, nextSnap)
-                            st.copy(liveNegocio = neg, snapshot = nextSnap)
+                            val devIncluded = neg.dispositivosVinculados.any { it.deviceId == st.currentDeviceId }
+                            val devBlocked = !devIncluded && neg.dispositivosVinculados.size >= neg.maxDispositivos.coerceIn(1, 20)
+                            st.copy(
+                                liveNegocio = neg,
+                                snapshot = nextSnap,
+                                deviceLimitReached = devBlocked
+                            )
                         }
                     }
                 }
@@ -241,6 +249,7 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                 authError = null,
                 detectedSha1 = null,
                 pendingActivation = false,
+                deviceLimitReached = false,
                 demoMode = false,
                 activeOwnStore = null,
                 superSection = SuperUsuarioSection.LICENCIAS,
@@ -343,7 +352,14 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
         if (neg != null && govRepo.getDaysRemaining(neg.fechaVencimientoMs) <= 0) {
             return AccessLockReason.LICENSE_EXPIRED
         }
-        if (offlineStatus().expired) {
+        if (st.firebaseUser != null && st.deviceLimitReached) {
+            return AccessLockReason.DEVICE_LIMIT_REACHED
+        }
+        val off = offlineStatus()
+        if (off.clockTampered) {
+            return AccessLockReason.CLOCK_TAMPERED
+        }
+        if (off.expired) {
             return AccessLockReason.OFFLINE_EXPIRED
         }
         return null
@@ -351,9 +367,13 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
 
     fun retryConnection() {
         val online = govRepo.isNetworkOnline()
-        if (online) govRepo.recordLastOnlineSync()
-        _uiState.update { it.copy(isOnline = online, simulatedOfflineHours = null) }
-        _uiState.value.firebaseUser?.let { onFirebaseAuthenticated(it) }
+        _uiState.update { it.copy(isOnline = online, simulatedOfflineHours = null, authError = null) }
+        val user = _uiState.value.firebaseUser
+        if (user != null) {
+            onFirebaseAuthenticated(user, forceServer = true)
+        } else if (online) {
+            govRepo.recordLastOnlineSync()
+        }
     }
 
     fun setTab(tab: KazitaTab) {
@@ -842,6 +862,54 @@ class KazitaViewModel(application: Application) : AndroidViewModel(application) 
                 val exists = cur.negocios.any { it.id == id }
                 val nextList = if (exists) cur.negocios.map { if (it.id == id) saved else it } else listOf(saved) + cur.negocios
                 cur.copy(negocios = nextList)
+            }
+        }
+    }
+
+    fun extendNegocioDays(negocio: Negocio, extraDays: Int) {
+        val st = _uiState.value
+        val daysToAdd = extraDays.coerceAtLeast(1)
+        if (st.firebaseUser != null) {
+            viewModelScope.launch {
+                try {
+                    govRepo.extendNegocioDays(negocio, daysToAdd)
+                } catch (e: Exception) {
+                    _uiState.update { it.copy(feedbackMessage = e.message) }
+                }
+            }
+        } else {
+            val now = System.currentTimeMillis()
+            val baseEnd = maxOf(now, negocio.fechaVencimientoMs)
+            val nextEnd = baseEnd + daysToAdd * 86_400_000L
+            val nextDays = kotlin.math.ceil((nextEnd - negocio.fechaInicioMs).coerceAtLeast(0L) / 86_400_000.0).toInt().coerceAtLeast(1)
+            val updated = negocio.copy(
+                diasHabilitados = nextDays,
+                fechaVencimientoMs = nextEnd,
+                bloqueado = false,
+                motivoBloqueo = "",
+                updatedAtMs = now
+            )
+            _uiState.update { cur ->
+                cur.copy(negocios = cur.negocios.map { if (it.id == negocio.id) updated else it })
+            }
+        }
+    }
+
+    fun unlinkDeviceFromNegocio(negocio: Negocio, deviceId: String) {
+        val st = _uiState.value
+        if (st.firebaseUser != null) {
+            viewModelScope.launch {
+                try {
+                    govRepo.unlinkDeviceFromNegocio(negocio, deviceId)
+                } catch (e: Exception) {
+                    _uiState.update { it.copy(feedbackMessage = e.message) }
+                }
+            }
+        } else {
+            val remaining = negocio.dispositivosVinculados.filterNot { it.deviceId == deviceId }
+            val updated = negocio.copy(dispositivosVinculados = remaining, updatedAtMs = System.currentTimeMillis())
+            _uiState.update { cur ->
+                cur.copy(negocios = cur.negocios.map { if (it.id == negocio.id) updated else it })
             }
         }
     }

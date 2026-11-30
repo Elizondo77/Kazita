@@ -202,4 +202,26 @@ test('FCM tokens & Customer Agenda: restricts device tokens to verified store me
   assert.equal(simulateFcmTokenAccess('read', 'uid_dueno', 'uid_vendedor', true), 'ALLOW');
 });
 
+function simulateNegocioDeviceBind(
+  isSuperUsuario: boolean,
+  isStoreMember: boolean,
+  maxDispositivos: number,
+  nextDeviceCount: number,
+  changedKeys: string[]
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  if (isSuperUsuario) return 'ALLOW';
+  if (!isStoreMember) return 'PERMISSION_DENIED';
+  const allowedOnly = changedKeys.every((k) => k === 'dispositivosVinculados' || k === 'updatedAtMs');
+  if (!allowedOnly) return 'PERMISSION_DENIED';
+  if (nextDeviceCount > maxDispositivos) return 'PERMISSION_DENIED';
+  return 'ALLOW';
+}
 
+test('Negocio device limits & Zero-Trust license fields: blocks extending days or exceeding maxDispositivos by non-super-users', () => {
+  assert.equal(simulateNegocioDeviceBind(false, true, 2, 2, ['dispositivosVinculados', 'updatedAtMs']), 'ALLOW');
+  assert.equal(simulateNegocioDeviceBind(false, true, 2, 3, ['dispositivosVinculados', 'updatedAtMs']), 'PERMISSION_DENIED');
+  assert.equal(simulateNegocioDeviceBind(false, true, 2, 1, ['diasHabilitados', 'updatedAtMs']), 'PERMISSION_DENIED');
+  assert.equal(simulateNegocioDeviceBind(false, true, 2, 1, ['maxDispositivos', 'updatedAtMs']), 'PERMISSION_DENIED');
+  assert.equal(simulateNegocioDeviceBind(false, false, 2, 1, ['dispositivosVinculados', 'updatedAtMs']), 'PERMISSION_DENIED');
+  assert.equal(simulateNegocioDeviceBind(true, false, 2, 1, ['diasHabilitados', 'fechaVencimientoMs']), 'ALLOW');
+});

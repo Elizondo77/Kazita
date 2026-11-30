@@ -106,6 +106,7 @@ fun KazitaMainApp(
             reason = lockReason,
             userEmail = state.firebaseUser?.email,
             authError = state.authError,
+            securityReason = vm.offlineStatus().securityReason,
             negocio = activeNegocio,
             plataformaConfig = state.plataformaConfig,
             offlineHours = vm.offlineStatus().elapsedHours,
@@ -151,6 +152,8 @@ fun KazitaMainApp(
                     daysRemainingOf = { vm.daysRemaining(it) },
                     onChangeSection = { vm.setSuperSection(it) },
                     onSaveNegocio = { vm.saveNegocio(it) },
+                    onExtendDays = { neg, extra -> vm.extendNegocioDays(neg, extra) },
+                    onUnlinkDevice = { neg, devId -> vm.unlinkDeviceFromNegocio(neg, devId) },
                     onDeleteNegocio = { vm.deleteNegocio(it) },
                     onSavePlataformaConfig = { vm.savePlataformaConfig(it) },
                     onEnterOwnStore = { vm.enterOwnStore(it) }

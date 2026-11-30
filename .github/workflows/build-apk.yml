@@ -11,12 +11,20 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   build-android-kotlin-apk:
     name: Versionar, Compilar Kotlin Android y Liberar APK
     if: "startsWith(github.ref, 'refs/tags/v') || !contains(github.event.head_commit.message, '[skip ci]')"
     runs-on: ubuntu-latest
+
+    outputs:
+      app_version: ${{ steps.version.outputs.app_version }}
+      apk_size_mb: ${{ steps.build_apk.outputs.apk_size_mb }}
+      apk_sha1: ${{ steps.build_apk.outputs.apk_sha1 }}
+      apk_sha256: ${{ steps.build_apk.outputs.apk_sha256 }}
 
     steps:
       - name: Descargar repositorio
@@ -28,7 +36,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-        
 
       - name: Configurar Java 17
         uses: actions/setup-java@v4
@@ -61,12 +68,6 @@ jobs:
               git push origin HEAD:"${GITHUB_REF_NAME}"
             fi
           fi
-          
-
-      - name: Mostrar SHA-1 y SHA-256
-        run: |
-                  keytool -list -v -keystore ruta/a/tu/archivo.jks -alias ${{ secrets.KEY_ALIAS }} -storepass ${{ secrets.KEYSTORE_PASSWORD }}
-    
 
       - name: Compilar APK Nativo Kotlin (Release firmado o Debug)
         id: build_apk
@@ -75,13 +76,26 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           APP_VERSION: ${{ steps.version.outputs.app_version }}
         run: |
           mkdir -p release-apk
           cd android-native
-          trap 'rm -f app/release.keystore' EXIT
+          trap 'rm -f app/release.keystore app/google-services.json' EXIT
+
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
+            echo "google-services.json inyectado desde Secrets."
+          fi
+
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
             printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > app/release.keystore
+            echo "=== Huellas del Keystore de Release ==="
+            keytool -list -v \
+              -keystore app/release.keystore \
+              -alias "$ANDROID_KEY_ALIAS" \
+              -storepass "$ANDROID_KEYSTORE_PASSWORD" | grep -E 'SHA1:|SHA256:' || true
+
             gradle assembleRelease --no-daemon --stacktrace \
               -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
               -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
@@ -92,18 +106,51 @@ jobs:
             rm -f app/release.keystore
             echo "apk_mode=kotlin-release-firmado" >> "$GITHUB_OUTPUT"
           else
+            echo "Aviso: usando firma Debug (agrega ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS y ANDROID_KEY_PASSWORD en GitHub Secrets para firma Release fija)."
             gradle assembleDebug --no-daemon --stacktrace
             cp app/build/outputs/apk/debug/app-debug.apk ../release-apk/kazita-android.apk
             cp app/build/outputs/apk/debug/app-debug.apk "../release-apk/kazita-v${APP_VERSION}.apk"
             echo "apk_mode=kotlin-debug-universal" >> "$GITHUB_OUTPUT"
           fi
+
+          APK_BYTES=$(wc -c < ../release-apk/kazita-android.apk | xargs)
+          APK_SIZE_MB=$(awk -v b="$APK_BYTES" 'BEGIN { printf "%.1f MB", b / 1048576 }')
           CERT_INFO=$(keytool -printcert -jarfile ../release-apk/kazita-android.apk || true)
           APK_SHA1=$(echo "$CERT_INFO" | awk -F'SHA1: ' '/SHA1:/{print $2; exit}' | xargs)
-          APK_SHA256=$(echo "$CERT_INFO" | awk -F'SHA256: ' '/SHA256:/{print $2; exit}' | xargs)
+          APK_SHA256=$(sha256sum ../release-apk/kazita-android.apk | awk '{print $1}')
+
+          echo "apk_size_mb=${APK_SIZE_MB}" >> "$GITHUB_OUTPUT"
           echo "apk_sha1=${APK_SHA1:-no-detectado}" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=${APK_SHA256:-no-detectado}" >> "$GITHUB_OUTPUT"
-          echo "APK SHA-1: ${APK_SHA1:-no-detectado}"
-          echo "APK SHA-256: ${APK_SHA256:-no-detectado}"
+          echo "APK Size: ${APK_SIZE_MB}"
+          echo "APK Cert SHA-1: ${APK_SHA1:-no-detectado}"
+          echo "APK File SHA-256: ${APK_SHA256:-no-detectado}"
+
+      - name: Inyectar versión, tamaño MB y SHA-256 en portal web (docs/index.html)
+        env:
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+          APK_SIZE_MB: ${{ steps.build_apk.outputs.apk_size_mb }}
+          APK_SHA256: ${{ steps.build_apk.outputs.apk_sha256 }}
+          RELEASE_APK_URL: https://github.com/${{ github.repository }}/releases/latest/download/kazita-android.apk
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const p = 'docs/index.html';
+            if (!fs.existsSync(p)) process.exit(0);
+            let html = fs.readFileSync(p, 'utf8');
+            html = html.replace(/__KAZITA_VERSION__/g, 'v' + process.env.APP_VERSION);
+            html = html.replace(/__KAZITA_SIZE_MB__/g, process.env.APK_SIZE_MB);
+            html = html.replace(/__KAZITA_SHA256__/g, process.env.APK_SHA256);
+            html = html.replace(/'PEGA_AQUI_EL_ENLACE_DE_TU_APK'/g, JSON.stringify(process.env.RELEASE_APK_URL));
+            fs.writeFileSync(p, html, 'utf8');
+          "
+
+      - name: Subir artefacto web actualizado para GitHub Pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: kazita-pages-site
+          path: docs
+          retention-days: 7
 
       - name: Subir APK como artefacto de GitHub Actions
         uses: actions/upload-artifact@v4
@@ -122,21 +169,21 @@ jobs:
             release-apk/kazita-android.apk
             release-apk/kazita-v${{ steps.version.outputs.app_version }}.apk
           body: |
-            Instalador nativo Android (Kotlin + Jetpack Compose) de **Kazita v${{ steps.version.outputs.app_version }}** (${{ steps.build_apk.outputs.apk_mode }}).
+            Instalador nativo Android (Kotlin + Jetpack Compose) de **Kazita v${{ steps.version.outputs.app_version }}** (${{ steps.build_apk.outputs.apk_mode }} · ${{ steps.build_apk.outputs.apk_size_mb }}).
 
             1. Descarga el archivo **kazita-android.apk** (o **kazita-v${{ steps.version.outputs.app_version }}.apk**).
             2. Ábrelo desde tu teléfono Android para instalar o actualizar la app.
 
-            ### Huellas de firma de esta APK (para Google Sign-In en Firebase Console)
+            ### Verificación e integración Firebase Console
             - **Paquete Android**: `com.kazita.app`
-            - **SHA-1**: `${{ steps.build_apk.outputs.apk_sha1 }}`
-            - **SHA-256**: `${{ steps.build_apk.outputs.apk_sha256 }}`
+            - **Certificado SHA-1 (Google Sign-In)**: `${{ steps.build_apk.outputs.apk_sha1 }}`
+            - **Hash archivo SHA-256**: `${{ steps.build_apk.outputs.apk_sha256 }}`
           generate_release_notes: true
 
       - name: Incrementar versión siguiente en la rama principal tras liberar tag
         if: steps.version.outputs.is_tag == 'true'
         run: |
-          git checkout -- package.json src/types.ts android-native/app/build.gradle.kts android-native/app/src/main/java/com/kazita/app/model/KazitaModels.kt
+          git checkout -- package.json src/types.ts android-native/app/build.gradle.kts android-native/app/src/main/java/com/kazita/app/model/KazitaModels.kt docs/index.html
           DEFAULT_BRANCH=$(git remote show origin | sed -n '/HEAD branch/s/.*: //p')
           DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
           git fetch origin "$DEFAULT_BRANCH"
@@ -149,3 +196,30 @@ jobs:
             git commit -m "chore(version): preparar v${NEXT_VER} [skip ci]"
             git push origin "HEAD:${DEFAULT_BRANCH}"
           fi
+
+  deploy-github-pages:
+    name: Desplegar Portal de Descarga en GitHub Pages
+    needs: build-android-kotlin-apk
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar artefacto del portal web
+        uses: actions/download-artifact@v4
+        with:
+          name: kazita-pages-site
+          path: docs-dist
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Empaquetar portal para GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs-dist
+
+      - name: Publicar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

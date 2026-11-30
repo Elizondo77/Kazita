@@ -1,6 +1,7 @@
 package com.kazita.app.model
 
-const val KAZITA_APP_VERSION = "2.1.6"
+const val KAZITA_APP_VERSION = "2.1.5"
+const val KAZITA_ADMIN_EMAIL = "elizondoleon7@gmail.com"
 
 enum class UserRole(val raw: String) {
     SUPER_USUARIO("super_usuario"),
@@ -40,6 +41,12 @@ data class Usuario(
     val whatsapp: String? = null
 )
 
+data class DispositivoVinculado(
+    val deviceId: String = "",
+    val modelo: String = "",
+    val vinculadoAtMs: Long = System.currentTimeMillis()
+)
+
 data class Negocio(
     val id: String = "",
     val nombreComercio: String = "",
@@ -49,6 +56,8 @@ data class Negocio(
     val maxVendedores: Int = 3,
     val adminsUtilizados: Int = 1,
     val vendedoresUtilizados: Int = 0,
+    val maxDispositivos: Int = 2,
+    val dispositivosVinculados: List<DispositivoVinculado> = emptyList(),
     val diasHabilitados: Int = 30,
     val fechaInicioMs: Long = System.currentTimeMillis(),
     val fechaVencimientoMs: Long = System.currentTimeMillis() + 30L * 86_400_000L,
@@ -234,5 +243,15 @@ enum class AccessLockReason {
     UPDATE_REQUIRED,
     ACCOUNT_BLOCKED,
     LICENSE_EXPIRED,
-    OFFLINE_EXPIRED
+    OFFLINE_EXPIRED,
+    DEVICE_LIMIT_REACHED,
+    CLOCK_TAMPERED
 }
+
+data class LicenseSecurityStatus(
+    val clockTampered: Boolean = false,
+    val rebootRequiresOnline: Boolean = false,
+    val offlineExpired: Boolean = false,
+    val elapsedOfflineHours: Double = 0.0,
+    val reason: String? = null
+)
